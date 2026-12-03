@@ -21,7 +21,7 @@
   function norm(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
   function joli(p) { p = String(p || "").trim().replace(/\s+/g, " "); return p.replace(/(^|[\s-])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }); }
   function estMarie() { return norm(moi) === "marie" && !!codeMarie; }
-  var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  var JOURS = ["dimanche", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   function d(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function dateLongue(iso) { var x = d(iso); return JOURS[x.getDay()] + " " + x.getDate() + " " + MOIS[x.getMonth()] + " " + x.getFullYear(); }
@@ -75,7 +75,7 @@
         var type = c.key.split("|")[0], ex = x.cases[c.key], v = String(c.value || "").trim();
         if (type === "med" && !admin) return { ok: false, erreur: "Case réservée à Marie" };
         if (type === "consult" && !admin && norm(c.key.split("|")[1]) !== norm(prenom)) return { ok: false, erreur: "Vous ne pouvez cocher que vos propres consultations" };
-        if (["arc", "mi", "fin"].indexOf(type) >= 0 && !admin) {
+        if (["arc", "fin"].indexOf(type) >= 0 && !admin) {
           if (ex && ex.v && norm(ex.v) !== norm(prenom)) return { ok: false, erreur: "Cette place est déjà prise par " + ex.v };
           if (v) for (var k in x.cases) if (k !== c.key && k.split("|")[0] === type && norm(x.cases[k].v) === norm(prenom)) return { ok: false, erreur: "Vous êtes déjà inscrit(e) sur une autre date" };
         }
@@ -124,7 +124,7 @@
       '<header class="entete"><div class="entete-ligne">' +
       (r.page ? '<button class="retour" data-act="retour" aria-label="Retour">‹</button>' : '<img class="logo-mini" src="assets/icon.svg" alt="">') +
       '<div class="titre-page">' + esc(r.page ? p.titre : "Externes · Pédiatrie Trousseau") + "</div>" +
-      '<button class="moi" data-act="moi">' + (estMarie() ? "👩‍⚕️ " : "👤 ") + esc(moi) + "</button>" +
+      '<button class="moi" data-act="moi">' + esc(moi) + "</button>" +
       "</div></header><main>" + (DEMO && estMarie() ? '<div class="note">Mode démo : le site n\'est pas encore relié à la Google Sheet, les données restent sur cet appareil. Voir <code>backend/MODE-EMPLOI.md</code>.</div>' : "") +
       p.rendu(r.arg) + '<div class="pied"><a href="#credits">À propos · crédits photos</a></div></main>';
     var y = window.scrollY, memePage = rendre.derniere === location.hash;
@@ -140,7 +140,7 @@
     app.innerHTML =
       '<div class="connexion">' +
       '<div class="photo"><img src="assets/img/hopital-trousseau.jpg" alt="Hôpital Armand Trousseau"></div>' +
-      "<h1>Bienvenue en pédiatrie 👋</h1>" +
+      "<h1>Bienvenue en pédiatrie</h1>" +
       '<p class="doux">Stage des externes ' + esc(S.stage.periode) + ".<br>Identifiez-vous avec votre prénom.</p>" +
       '<div class="prenoms">' + S.stage.prenoms.map(function (p) { return '<button class="chip" data-prenom="' + esc(p) + '">' + esc(p) + "</button>"; }).join("") + "</div>" +
       '<form id="f-connexion"><input class="champ" id="prenom" autocomplete="given-name" placeholder="Votre prénom" maxlength="30" required>' +
@@ -168,14 +168,14 @@
 
   /* ---------------- accueil ---------------- */
   var TUILES = [
-    ["fonctionnement", "🏥", "Fonctionnement du service", "Journée type, règles, Orbis"],
-    ["cours", "📚", "Cours du service", "Toutes les dates"],
-    ["consultations", "🩺", "Consultations", "Cochez celles suivies"],
-    ["arc", "🎓", "ARC / ECOS", "Planning et grilles"],
-    ["quiz", "🧠", "Quiz de pédiatrie", "QRU · QRM · QROC · KFP"],
-    ["evaluations", "📝", "Évaluations", "Mi-stage et fin de stage"],
-    ["mur", "💬", "Messagerie de tous", "Messages visibles par tous"],
-    ["marie", "✉️", "Écrire à Marie", "Message privé"]
+    ["fonctionnement", "Fonctionnement du service", "Journée type, règles, Orbis"],
+    ["cours", "Cours du service", "Toutes les dates"],
+    ["consultations", "Consultations", "Cochez celles suivies"],
+    ["arc", "ARC / ECOS", "Planning et grilles"],
+    ["quiz", "Quiz de pédiatrie", "QRU · QRM · QROC · KFP"],
+    ["evaluations", "Évaluations", "Mi-stage et fin de stage"],
+    ["mur", "Messagerie de tous", "Messages visibles par tous"],
+    ["marie", "Écrire à Marie", "Message privé"]
   ];
   function prochainCours() {
     var a = aujourdhui();
@@ -187,23 +187,22 @@
     var pc = prochainCours();
     return '<div class="hero hero-dessin hero-photo"><img src="assets/img/hopital-trousseau.jpg" alt="Hôpital Armand Trousseau">' +
       '<div class="txt"><h1>Bonjour ' + esc(moi) + " !</h1><p>Tu es en stage de pédiatrie générale à l'hôpital Trousseau " + esc(S.stage.periode) + ".</p></div></div>" +
-      (estMarie() && window.CLE_SITE ? '<div class="carte"><b>🔗 Lien à envoyer aux externes</b>' +
+      (estMarie() && window.CLE_SITE ? '<div class="carte"><b>Lien à envoyer aux externes</b>' +
         '<p class="petit doux" style="margin:4px 0 8px">Visible seulement par vous. Sans ce lien, le site reste fermé.</p>' +
         '<div class="petit" style="word-break:break-all;background:var(--accent-clair);border-radius:10px;padding:8px 10px">' + esc(lienExternes()) + "</div>" +
         '<div class="ligne-flex" style="margin-top:10px;gap:8px"><button class="btn" data-act="lien-copier">Copier</button>' +
         (navigator.share ? '<button class="btn sec" data-act="lien-partager">Envoyer…</button>' : "") + "</div></div>" : "") +
-      (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">📅 Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
+      (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
       '<div class="tuiles">' + TUILES.map(function (t) {
-        return '<a class="tuile" href="#' + t[0] + '"><span class="ico">' + t[1] + "</span><b>" + t[2] + "</b><small>" + t[3] + "</small></a>";
-      }).join("") + "</div>" +
-      '<div class="bandeau-photos"><img src="assets/img/nouveau-ne-examen.jpg" alt="Examen d\'un nouveau-né"><img src="assets/img/bebe-auscultation-1.jpg" alt="Auscultation d\'un nourrisson"><img src="assets/img/nourrisson-consultation.jpg" alt="Consultation d\'un nourrisson"></div>';
+        return '<a class="tuile" href="#' + t[0] + '"><b>' + t[1] + "</b><small>" + t[2] + "</small></a>";
+      }).join("") + "</div>";
   }
 
   /* ---------------- fonctionnement ---------------- */
   function pageFonctionnement() {
-    return '<div class="carte"><h2>🏥 ' + esc(S.stage.titre) + "</h2>" + S.stage.service.map(function (s) { return '<span class="pastille" style="margin:2px 4px 2px 0">' + esc(s) + "</span>"; }).join("") + "</div>" +
+    return '<div class="carte"><h2>' + esc(S.stage.titre) + "</h2>" + S.stage.service.map(function (s) { return '<span class="pastille" style="margin:2px 4px 2px 0">' + esc(s) + "</span>"; }).join("") + "</div>" +
       S.fonctionnement.map(function (b) {
-        return '<div class="carte"><h3>' + b.icone + " " + esc(b.titre) + "</h3><ul>" + b.points.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul></div>";
+        return '<div class="carte"><h3>' + esc(b.titre) + "</h3><ul>" + b.points.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul></div>";
       }).join("");
   }
 
@@ -218,7 +217,7 @@
           '<div class="quoi"><b>' + esc(c.theme) + "</b><br><span class=\"doux petit\">" + esc(JOURS[x.getDay()]) + " · " + esc(c.heure) + " · " + esc(c.intervenant) + "</span>" +
           (c.lien ? '<br><a class="petit" href="' + c.lien + '">S\'inscrire →</a>' : "") + "</div></div>";
       }).join("") + "</div>" +
-      '<div class="info">🎓 ARC / ECOS tous les vendredis à 12h à partir du 08/01/2027 — <a href="#arc">voir le planning</a>.</div>';
+      '<div class="info">ARC / ECOS tous les vendredis à 12h à partir du 08/01/2027 — <a href="#arc">voir le planning</a>.</div>';
   }
 
   /* ---------------- consultations ---------------- */
@@ -229,10 +228,10 @@
       (estMarie() ? '<button data-go="#consultations/suivi" class="' + (onglet === "suivi" ? "actif" : "") + '">Suivi</button><button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Vue externe</button>' : '<button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Mes consultations</button>') +
       '<button data-go="#consultations/planning" class="' + (onglet === "planning" ? "actif" : "") + '">Planning</button></div>';
     if (onglet === "planning") {
-      h += '<div class="carte"><h3>🗓️ Créneaux de consultation (' + esc(C.horaire) + ')</h3><div class="defile"><table class="tableau"><tr><th>Jour</th><th>Consult. 1</th><th>Consult. 2</th><th>Consult. 3</th></tr>' +
+      h += '<div class="carte"><h3>Créneaux de consultation (' + esc(C.horaire) + ')</h3><div class="defile"><table class="tableau"><tr><th>Jour</th><th>Consult. 1</th><th>Consult. 2</th><th>Consult. 3</th></tr>' +
         C.jours.map(function (j) { return "<tr><td><b>" + esc(j.jour) + "</b></td>" + j.creneaux.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
         '</table></div><p class="petit doux">Vendredi 12h : ARC / ECOS.</p></div>' +
-        '<div class="carte"><h3>👥 Externes en consultation par semaine</h3><table class="tableau"><tr><th>Semaine du</th><th>Externes</th><th>3e consult. si besoin</th></tr>' +
+        '<div class="carte"><h3>Externes en consultation par semaine</h3><table class="tableau"><tr><th>Semaine du</th><th>Externes</th><th>3e consult. si besoin</th></tr>' +
         C.planningSemaines.map(function (s) { return "<tr><td>" + esc(s.semaine) + "</td><td><b>" + esc(s.externes) + "</b></td><td>" + esc(s.plus || "—") + "</td></tr>"; }).join("") +
         "</table></div><div class=\"note\">" + esc(C.note) + "</div>";
       return h;
@@ -247,14 +246,14 @@
         noms.map(function (n) {
           var m = parExterne[n], nb = Object.keys(m).length;
           return '<details class="bloc" style="box-shadow:none;border:1px solid var(--ligne);padding:0 12px"><summary>' + esc(n) + ' <span class="pastille vert">' + nb + " / " + C.medecins.length + "</span></summary><div>" +
-            C.medecins.map(function (med) { return '<div class="petit">' + (m[med.id] ? "✅ " : "⬜️ ") + esc(med.nom) + (m[med.id] && m[med.id] !== "✓" ? ' <span class="doux">— ' + esc(dateCourte(m[med.id])) + "</span>" : "") + "</div>"; }).join("") +
+            C.medecins.map(function (med) { return '<div class="petit">' + (m[med.id] ? "✓ " : "· ") + esc(med.nom) + (m[med.id] && m[med.id] !== "✓" ? ' <span class="doux">— ' + esc(dateCourte(m[med.id])) + "</span>" : "") + "</div>"; }).join("") +
             "</div></details>";
         }).join("") + "</div>";
       return h;
     }
     var apercu = estMarie();   // Marie voit l'écran des externes, sans pouvoir cocher
     var faits = apercu ? 0 : C.medecins.filter(function (m) { return etat.cases[cleConsult(moi, m.id)]; }).length;
-    if (apercu) h += '<div class="note">👀 Aperçu de ce que voit chaque externe (ici vide : vous ne pouvez pas cocher à leur place). Leurs coches apparaissent dans l\'onglet « Suivi ».</div>';
+    if (apercu) h += '<div class="note">Aperçu de ce que voit chaque externe (ici vide : vous ne pouvez pas cocher à leur place). Leurs coches apparaissent dans l\'onglet « Suivi ».</div>';
     h += '<div class="carte"><b>' + faits + " / " + C.medecins.length + ' consultations suivies</b><div class="barre"><i style="width:' + Math.round(100 * faits / C.medecins.length) + '%"></i></div>' +
       '<p class="petit doux">Cochez la case quand vous avez assisté à la consultation et indiquez la date.</p></div><div class="carte">' +
       C.medecins.map(function (m) {
@@ -303,12 +302,12 @@
       E.map(function (g) {
         return '<a class="carte" style="display:block;text-decoration:none;color:inherit" href="#ecos/' + g.id + '"><div class="ligne-flex" style="justify-content:space-between"><b>' + esc(g.titre) + "</b>" +
           (g.origine === "drive" ? '<span class="pastille orange">Drive du service</span>' : '<span class="pastille vert">Nouvelle grille</span>') + '</div><div class="petit doux">' + esc(g.item) + "</div>" +
-          (admin && EMODIF[g.id] ? '<div class="petit doux">✏️ Grille ' + EMODIF[g.id] + " sur le site</div>" : "") + "</a>";
+          (admin && EMODIF[g.id] ? '<div class="petit doux">Grille ' + EMODIF[g.id] + " sur le site</div>" : "") + "</a>";
       }).join("") +
-      (admin && ESUPPR.length ? '<details class="bloc"><summary>🗑 Grilles supprimées (' + ESUPPR.length + ")</summary><div>" + ESUPPR.map(function (g) {
+      (admin && ESUPPR.length ? '<details class="bloc"><summary>Grilles supprimées (' + ESUPPR.length + ")</summary><div>" + ESUPPR.map(function (g) {
         return '<div class="ligne-flex" style="justify-content:space-between;margin:6px 0"><span class="petit">' + esc(g.titre) + '</span><button class="btn discret" data-eretablir="' + esc(g.id) + '">Rétablir</button></div>';
       }).join("") + "</div></details>" : "") +
-      '<details class="bloc"><summary>📂 Liste des ECOS du service (classeur, bureau des CCA)</summary><div><ul>' + (window.ECOS_LISTE_SERVICE || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div></details>";
+      '<details class="bloc"><summary>Liste des ECOS du service (classeur, bureau des CCA)</summary><div><ul>' + (window.ECOS_LISTE_SERVICE || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div></details>";
   }
   function pageEcos(id) {
     var g = E.filter(function (x) { return x.id === id; })[0];
@@ -318,7 +317,7 @@
       .concat((window.ECOS_GENERAUX || []).map(function (t, i) { return ["g" + i, t[0], t[1]]; }));
     var total = items.filter(function (it) { return coches[it[0]]; }).length;
     function li(a) { return "<ul>" + a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; }
-    return (estMarie() ? '<div class="ligne-flex" style="justify-content:space-between;margin-bottom:10px"><span class="petit doux">' + (EMODIF[g.id] ? "✏️ Grille " + EMODIF[g.id] + " sur le site" : "") + '</span><button class="btn discret" data-emodif="' + esc(g.id) + '">✏️ Modifier la grille</button></div>' : "") +
+    return (estMarie() ? '<div class="ligne-flex" style="justify-content:space-between;margin-bottom:10px"><span class="petit doux">' + (EMODIF[g.id] ? "Grille " + EMODIF[g.id] + " sur le site" : "") + '</span><button class="btn discret" data-emodif="' + esc(g.id) + '">Modifier la grille</button></div>' : "") +
       '<div class="carte"><h2>' + esc(g.titre) + '</h2><span class="pastille ' + (g.origine === "drive" ? "orange" : "vert") + '">' + (g.origine === "drive" ? "Drive du service" : "Nouvelle grille") + '</span> <span class="petit doux">' + esc(g.auteurs) + "</span>" +
       '<table class="garde" style="margin-top:10px">' +
       "<tr><th>Domaine(s)</th><td>" + (g.domaines || []).map(esc).join("<br>") + "</td></tr>" +
@@ -326,19 +325,19 @@
       "<tr><th>Objectif de connaissance</th><td>" + esc(g.item) + "</td></tr>" +
       "<tr><th>Attendu d'apprentissage</th><td>" + esc(g.attendu) + "</td></tr>" +
       "<tr><th>Contexte</th><td>" + esc(g.contexte) + "</td></tr></table></div>" +
-      '<details class="bloc" open><summary>🧑‍🎓 Vignette candidat</summary><div><p>' + esc(g.candidat.situation) + "</p><b>Vous devez :</b>" + li(g.candidat.doit) + "<b>Vous ne devez pas :</b>" + li(g.candidat.doitPas) + "</div></details>" +
-      (g.documents && g.documents.length ? '<details class="bloc" open><summary>📄 Documents remis par l\'évaluateur</summary><div>' + g.documents.map(function (d) {
+      '<details class="bloc" open><summary>Vignette candidat</summary><div><p>' + esc(g.candidat.situation) + "</p><b>Vous devez :</b>" + li(g.candidat.doit) + "<b>Vous ne devez pas :</b>" + li(g.candidat.doitPas) + "</div></details>" +
+      (g.documents && g.documents.length ? '<details class="bloc" open><summary>Documents remis par l\'évaluateur</summary><div>' + g.documents.map(function (d) {
         return "<b>" + esc(d.titre) + "</b>" + (d.img ? '<img src="' + esc(d.img) + '" alt="' + esc(d.titre) + '" style="display:block;width:100%;max-width:280px;margin:8px auto 2px;border-radius:12px">' + (d.credit ? '<p class="petit doux" style="text-align:center;margin:0 0 6px">' + esc(d.credit) + "</p>" : "") : "") +
           (d.legende ? '<details style="margin:4px 0 10px"><summary class="petit doux">Voir la description attendue</summary><p class="petit">' + esc(d.legende) + "</p></details>" : "") + (d.lignes ? li(d.lignes) : "");
       }).join("") + "</div></details>" : "") +
-      '<details class="bloc"><summary>🎭 Vignette patient standardisé</summary><div><table class="garde">' +
+      '<details class="bloc"><summary>Vignette patient standardisé</summary><div><table class="garde">' +
       "<tr><th>Identité / contexte</th><td>" + esc(g.patient.identite) + "</td></tr>" +
       "<tr><th>Antécédents</th><td>" + esc(g.patient.antecedents) + "</td></tr>" +
       "<tr><th>Motif de venue</th><td>" + esc(g.patient.motif) + "</td></tr>" +
       "<tr><th>Si demandé spécifiquement</th><td>" + li(g.patient.siDemande) + "</td></tr>" +
       "<tr><th>État d'esprit</th><td>" + esc(g.patient.etat) + "</td></tr>" +
       "<tr><th>Questions à poser</th><td>" + li(g.patient.questions) + "</td></tr></table></div></details>" +
-      '<details class="bloc" open><summary>✅ Grille d\'évaluation (0 = non observé, 1 = observé)</summary><div>' +
+      '<details class="bloc" open><summary>Grille d\'évaluation (0 = non observé, 1 = observé)</summary><div>' +
       '<div class="etiquette-slots">Objectifs ciblés (/' + g.cibles.length + ")</div>" +
       items.map(function (it, i) {
         return (i === g.cibles.length ? '<div class="etiquette-slots">Objectifs généraux (/5)</div>' : "") +
@@ -380,7 +379,7 @@
     if (estMarie()) {
       if (prives === null) { envoyer({ action: "lirePrives", code: codeMarie }).then(function (r) { prives = (r && r.messages) || []; rendre(); }); return '<p class="doux">Chargement des messages…</p>'; }
       return '<div class="info">Messages privés reçus des externes (vous les recevez aussi par mail sur la Gmail propriétaire de la Google Sheet).</div>' +
-        '<button class="btn sec" data-act="recharger-prives" style="margin-bottom:10px">↻ Actualiser</button>' +
+        '<button class="btn sec" data-act="recharger-prives" style="margin-bottom:10px">Actualiser</button>' +
         (prives.length ? prives.map(function (m) { return '<div class="msg"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + '</span></div><div class="corps">' + esc(m.texte) + "</div></div>"; }).join("") : '<p class="doux">Aucun message.</p>');
     }
     return '<div class="carte" style="display:flex;gap:12px;align-items:center"><img src="assets/img/nouveau-ne-examen.jpg" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover"><div><b>Marie Parizot</b><br><span class="petit doux">CCA — équipe mobile d\'infectiologie pédiatrique et pédiatrie générale</span></div></div>' +
@@ -431,13 +430,13 @@
   }
   function srcHtml(s) {
     if (!s || !(s.item || s.intitule || s.autre)) return "";
-    return '<div class="source">📖 ' + esc(window.REF_COLLEGE) + (s.item ? " — <b>Item " + esc(s.item) + "</b>" : "") + (s.intitule ? " : " + esc(s.intitule) : "") + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
+    return '<div class="source">' + esc(window.REF_COLLEGE) + (s.item ? " — <b>Item " + esc(s.item) + "</b>" : "") + (s.intitule ? " : " + esc(s.intitule) : "") + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
   }
   function blocQuestion(q, rep, valide, prefixe) {
     var h = "";
     if (q.type === "QROC") {
       h += '<input class="champ" data-qroc="' + prefixe + '" placeholder="Votre réponse" value="' + esc(rep || "") + '"' + (valide ? " disabled" : "") + ">";
-      if (valide) h += '<div class="correction"><span class="score">' + (noteQROC(rep, q.accepte) ? "✅ Juste" : "❌ Réponse attendue") + "</span> : " + esc(q.reponseAffichee) + "<p>" + esc(q.explication) + "</p></div>";
+      if (valide) h += '<div class="correction"><span class="score">' + (noteQROC(rep, q.accepte) ? "Juste" : "Réponse attendue") + "</span> : " + esc(q.reponseAffichee) + "<p>" + esc(q.explication) + "</p></div>";
       return h;
     }
     var choisis = rep || [];
@@ -449,7 +448,7 @@
     }).join("");
     if (valide) {
       var n = q.type === "QRU" ? (choisis[0] === q.reponses[0] ? 1 : 0) : noteQRM(choisis, q.reponses, q.propositions.length);
-      h += '<div class="correction"><span class="score">' + (n === 1 ? "✅ " : n > 0 ? "🟠 " : "❌ ") + "Note : " + String(n).replace(".", ",") + " / 1</span> — réponse" + (q.reponses.length > 1 ? "s" : "") + " : " + q.reponses.map(function (i) { return "ABCDEFGH"[i]; }).join(", ") + "<p>" + esc(q.explication) + "</p></div>";
+      h += '<div class="correction"><span class="score">' + "Note : " + String(n).replace(".", ",") + " / 1</span> — réponse" + (q.reponses.length > 1 ? "s" : "") + " : " + q.reponses.map(function (i) { return "ABCDEFGH"[i]; }).join(", ") + "<p>" + esc(q.explication) + "</p></div>";
     }
     return h;
   }
@@ -463,13 +462,13 @@
       '. QRM notées comme à l\'EDN : 0 discordance = 1 ; 1 = 0,5 ; 2 = 0,2 ; ≥ 3 = 0.</p>';
     var admin = estMarie();
     if (admin) h += '<div class="ligne-flex" style="margin-bottom:10px"><button class="btn sec" data-act="q-nouvelle">＋ Nouvelle question</button></div>';
-    var fin = admin && QSUPPR.length ? '<details class="bloc"><summary>🗑 Questions supprimées (' + QSUPPR.length + ")</summary><div>" + QSUPPR.map(function (q) {
+    var fin = admin && QSUPPR.length ? '<details class="bloc"><summary>Questions supprimées (' + QSUPPR.length + ")</summary><div>" + QSUPPR.map(function (q) {
       return '<div class="ligne-flex" style="justify-content:space-between;margin:6px 0"><span class="petit">n° ' + NUM[q.id] + " · " + esc(q.type) + " · " + esc(String(q.enonce || q.vignette || "").slice(0, 70)) + '…</span><button class="btn discret" data-qretablir="' + esc(q.id) + '">Rétablir</button></div>';
     }).join("") + "</div></details>" : "";
     if (!quiz.liste.length) return h + '<p class="doux">Aucune question pour ce filtre.</p>' + fin;
     var q = quiz.liste[quiz.idx];
     h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">n° ' + NUM[q.id] + " · " + q.type + '</span><span class="petit doux">' + (quiz.idx + 1) + " / " + quiz.liste.length + " · " + esc(q.theme) + "</span></div>" +
-      (admin ? '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">' + (QMODIF[q.id] ? "✏️ Question " + QMODIF[q.id] + " sur le site" : "") + '</span><button class="btn discret" data-qmodif="' + esc(q.id) + '">✏️ Modifier</button></div>' : "");
+      (admin ? '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">' + (QMODIF[q.id] ? "Question " + QMODIF[q.id] + " sur le site" : "") + '</span><button class="btn discret" data-qmodif="' + esc(q.id) + '">Modifier</button></div>' : "");
     if (q.type === "KFP") {
       h += '<p style="margin-top:10px"><b>Vignette :</b> ' + esc(q.vignette) + "</p>";
       for (var e = 0; e <= quiz.etape && e < q.etapes.length; e++) {
@@ -488,7 +487,7 @@
         blocQuestion(q, quiz.rep, quiz.valide, "q") +
         (!quiz.valide ? '<button class="btn" style="margin-top:8px" data-valider="q">Valider</button>' : srcHtml(q.source));
     }
-    h += '</div><div class="ligne-flex" style="justify-content:space-between"><button class="btn discret" data-act="q-prec">← Précédente</button><button class="btn discret" data-act="q-hasard">🎲 Au hasard</button><button class="btn sec" data-act="q-suiv">Suivante →</button></div>';
+    h += '</div><div class="ligne-flex" style="justify-content:space-between"><button class="btn discret" data-act="q-prec">← Précédente</button><button class="btn discret" data-act="q-hasard">Au hasard</button><button class="btn sec" data-act="q-suiv">Suivante →</button></div>';
     return h + (fin ? '<div style="margin-top:14px">' + fin + "</div>" : "");
   }
 
@@ -577,11 +576,11 @@
       '<div class="ed-source">' + edLigne("source.item", s.item, "Item n°") + edLigne("source.page", s.page, "Page") + "</div>" +
       edLigne("source.intitule", s.intitule, "Intitulé de l'item") +
       '<div style="margin-top:6px">' + edLigne("source.autre", s.autre, "Voir aussi (recommandation, article…)") + "</div></div>" +
-      '<button class="btn plein" data-ed="enregistrer">💾 Enregistrer</button>' +
+      '<button class="btn plein" data-ed="enregistrer">Enregistrer</button>' +
       '<p class="petit doux" style="text-align:center">La question est mise à jour pour tous les externes dès l\'enregistrement.</p>' +
       '<div class="ligne-flex" style="justify-content:space-between;margin-top:10px"><button class="btn discret" data-ed="annuler">Annuler</button>' +
-      (edition.base && QMODIF[edition.id] ? '<button class="btn discret" data-ed="origine">↺ Version d\'origine</button>' : "") +
-      (!edition.nouveau ? '<button class="btn danger" data-ed="supprimer">🗑 Supprimer</button>' : "") + "</div>";
+      (edition.base && QMODIF[edition.id] ? '<button class="btn discret" data-ed="origine">Version d\'origine</button>' : "") +
+      (!edition.nouveau ? '<button class="btn danger" data-ed="supprimer">Supprimer</button>' : "") + "</div>";
     return h;
   }
   function nettoyerBloc(b, nom) {   // renvoie un message d'erreur, ou "" si tout va bien
@@ -621,13 +620,13 @@
     }
     if (err) { toast(err); return; }
     var s = q.source || {};
-    ["item", "page", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
+    ["item", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
     if (s.item && /^\d+$/.test(s.item)) s.item = +s.item;
     if (Object.keys(s).length) q.source = s; else delete q.source;
     var id = edition.id;
     envoyer({ action: "quizSet", code: codeMarie, id: id, question: q }).then(function (r) {
       if (!r.ok) return;
-      toast("Question enregistrée ✓"); edition = null; montrerQuestion(id);
+      toast("Question enregistrée"); edition = null; montrerQuestion(id);
     });
   }
   function montrerQuestion(id) {
@@ -715,7 +714,7 @@
     if (!editionE || editionE.id !== id) editionE = nouvelleEditionE(id);
     if (!editionE) return '<div class="carte"><p>Grille introuvable.</p><button class="btn sec" data-go="#arc/grilles">Retour aux grilles</button></div>';
     var g = editionE.g;
-    var h = '<div class="carte"><h3>📋 Page de garde</h3>' +
+    var h = '<div class="carte"><h3>Page de garde</h3>' +
       edTitre("Titre de la station") + eLigne("titre", g.titre, "Ex. : Bronchiolite et DRP") +
       edTitre("Origine") + '<select class="champ" data-fe="origine"><option value="cree"' + (g.origine !== "drive" ? " selected" : "") + '>Nouvelle grille</option><option value="drive"' + (g.origine === "drive" ? " selected" : "") + ">Drive du service</option></select>" +
       edTitre("Auteur(s)") + eLigne("auteurs", g.auteurs, "Ex. : Dr …, 12/2026") +
@@ -724,11 +723,11 @@
       edTitre("Objectif de connaissance", "(item R2C)") + eZone("item", g.item, 2, "Item … — …") +
       edTitre("Attendu d'apprentissage") + eZone("attendu", g.attendu, 2) +
       edTitre("Contexte", "(sans nom réel de patient)") + eZone("contexte", g.contexte, 3) + "</div>" +
-      '<div class="carte"><h3>🧑‍🎓 Vignette candidat</h3>' +
+      '<div class="carte"><h3>Vignette candidat</h3>' +
       edTitre("Situation") + eZone("candidat.situation", g.candidat.situation, 4) +
       edTitre("Vous devez", UNE_PAR_LIGNE) + eZone("candidat.doit", g.candidat.doit, 3) +
       edTitre("Vous ne devez pas", UNE_PAR_LIGNE) + eZone("candidat.doitPas", g.candidat.doitPas, 2) + "</div>" +
-      '<div class="carte"><h3>📄 Documents remis par l\'évaluateur</h3>' +
+      '<div class="carte"><h3>Documents remis par l\'évaluateur</h3>' +
       (g.documents.length ? "" : '<p class="petit doux">Aucun document (examen clinique, résultats, photo…).</p>') +
       g.documents.map(function (d, i) {
         var p = "documents." + i + ".";
@@ -741,14 +740,14 @@
           edTitre("Crédit de la photo") + eLigne(p + "credit", d.credit, "Photo : …, Wikimedia Commons, licence …") + "</div>";
       }).join("") +
       '<button class="btn discret" data-ede="doc-ajout">＋ Ajouter un document</button></div>' +
-      '<div class="carte"><h3>🎭 Vignette patient standardisé</h3>' +
+      '<div class="carte"><h3>Vignette patient standardisé</h3>' +
       edTitre("Identité / contexte") + eZone("patient.identite", g.patient.identite, 2) +
       edTitre("Antécédents") + eZone("patient.antecedents", g.patient.antecedents, 2) +
       edTitre("Motif de venue") + eZone("patient.motif", g.patient.motif, 2) +
       edTitre("Si demandé spécifiquement", UNE_PAR_LIGNE) + eZone("patient.siDemande", g.patient.siDemande, 3) +
       edTitre("État d'esprit") + eZone("patient.etat", g.patient.etat, 2) +
       edTitre("Questions à poser", UNE_PAR_LIGNE) + eZone("patient.questions", g.patient.questions, 2) + "</div>" +
-      '<div class="carte"><h3>✅ Grille d\'évaluation</h3>' +
+      '<div class="carte"><h3>Grille d\'évaluation</h3>' +
       edTitre("Objectifs ciblés", "(10 en général)") +
       g.cibles.map(function (c, i) {
         return '<div class="ed-prop"><span class="ed-coche"><b>' + (i + 1) + "</b></span>" + eZone("cibles." + i, c, 2, "Objectif " + (i + 1)) +
@@ -756,11 +755,11 @@
       }).join("") +
       '<button class="btn discret" data-ede="cible-ajout">＋ Ajouter un objectif</button>' +
       '<p class="petit doux">Les 5 objectifs généraux (communication, structure…) sont ajoutés automatiquement.</p></div>' +
-      '<button class="btn plein" data-ede="enregistrer">💾 Enregistrer</button>' +
+      '<button class="btn plein" data-ede="enregistrer">Enregistrer</button>' +
       '<p class="petit doux" style="text-align:center">La grille est mise à jour pour tous les externes dès l\'enregistrement.</p>' +
       '<div class="ligne-flex" style="justify-content:space-between;margin-top:10px"><button class="btn discret" data-ede="annuler">Annuler</button>' +
-      (editionE.base && EMODIF[editionE.id] ? '<button class="btn discret" data-ede="origine">↺ Version d\'origine</button>' : "") +
-      (!editionE.nouveau ? '<button class="btn danger" data-ede="supprimer">🗑 Supprimer</button>' : "") + "</div>";
+      (editionE.base && EMODIF[editionE.id] ? '<button class="btn discret" data-ede="origine">Version d\'origine</button>' : "") +
+      (!editionE.nouveau ? '<button class="btn danger" data-ede="supprimer">Supprimer</button>' : "") + "</div>";
     return h;
   }
   function nettoyer(v) {
@@ -778,7 +777,7 @@
     var id = editionE.id;
     envoyer({ action: "ecosSet", code: codeMarie, id: id, question: g }).then(function (r) {
       if (!r.ok) return;
-      toast("Grille enregistrée ✓"); editionE = null; location.hash = "#ecos/" + id;
+      toast("Grille enregistrée"); editionE = null; location.hash = "#ecos/" + id;
     });
   }
   function actionEditionE(a, ds) {
@@ -830,7 +829,7 @@
     if (ds.act === "imprimer") { window.print(); return; }
     if (ds.act === "lien-copier") {
       var l = lienExternes();
-      (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { toast("Lien copié ✔"); })
+      (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { toast("Lien copié"); })
         .catch(function () { window.prompt("Copiez le lien :", l); });
       return;
     }
@@ -851,7 +850,7 @@
         var p = prompt("Prénom de l'externe (laisser vide pour libérer la place) :", nom); if (p === null) return;
         poser(cle, joli(p)); return;
       }
-      if (!nom) { poser(cle, moi).then(function (r) { if (r.ok) toast("Inscription enregistrée ✓"); }); return; }
+      if (!nom) { poser(cle, moi).then(function (r) { if (r.ok) toast("Inscription enregistrée"); }); return; }
       if (norm(nom) === norm(moi)) { if (confirm("Libérer cette place ?")) poser(cle, ""); return; }
       return;
     }
@@ -928,7 +927,7 @@
       ev.preventDefault(); var m = document.getElementById("t-marie").value.trim(); if (!m) return;
       f.querySelector("button").disabled = true;
       envoyer({ action: "prive", prenom: moi, texte: m }).then(function (r) {
-        if (r.ok) { f.innerHTML = '<p>✅ Message envoyé à Marie. Merci !</p><button type="button" class="btn sec" data-go="#marie">Écrire un autre message</button>'; }
+        if (r.ok) { f.innerHTML = '<p>Message envoyé à Marie. Merci !</p><button type="button" class="btn sec" data-go="#marie">Écrire un autre message</button>'; }
         else f.querySelector("button").disabled = false;
       });
     }
