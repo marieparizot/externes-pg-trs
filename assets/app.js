@@ -866,6 +866,7 @@
   /* ---------------- crédits ---------------- */
   function pageCredits() {
     return '<div class="carte"><h3>À propos</h3><p>Site des externes du service de pédiatrie générale de l\'hôpital Armand Trousseau (AP-HP), stage ' + esc(S.stage.periode) + ".</p>" +
+      "<p><b>Site géré par Dr Marie Parizot</b>, Cheffe de Clinique, service de pédiatrie générale du Pr Lorrot, CHU Armand Trousseau.</p>" +
       "<p>Contenu repris du livret d'accueil des externes. Quiz et grilles d'ECOS fondés sur le " + esc(window.REF_COLLEGE) + ".</p>" +
       '<p class="petit doux">Ne jamais écrire de nom, de date de naissance ou de numéro de dossier patient sur ce site.</p></div>' +
       '<div class="carte"><h3>Crédits photos</h3><ul>' + S.credits.map(function (c) { return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.texte) + "</a></li>"; }).join("") + "</ul></div>" +
