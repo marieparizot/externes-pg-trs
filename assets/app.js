@@ -21,7 +21,7 @@
   function norm(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
   function joli(p) { p = String(p || "").trim().replace(/\s+/g, " "); return p.replace(/(^|[\s-])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }); }
   function estMarie() { return norm(moi) === "marie" && !!codeMarie; }
-  var JOURS = ["dimanche", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   function d(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function dateLongue(iso) { var x = d(iso); return JOURS[x.getDay()] + " " + x.getDate() + " " + MOIS[x.getMonth()] + " " + x.getFullYear(); }
@@ -75,7 +75,7 @@
         var type = c.key.split("|")[0], ex = x.cases[c.key], v = String(c.value || "").trim();
         if (type === "med" && !admin) return { ok: false, erreur: "Case réservée à Marie" };
         if (type === "consult" && !admin && norm(c.key.split("|")[1]) !== norm(prenom)) return { ok: false, erreur: "Vous ne pouvez cocher que vos propres consultations" };
-        if (["arc", "fin"].indexOf(type) >= 0 && !admin) {
+        if (["arc", "mi", "fin"].indexOf(type) >= 0 && !admin) {
           if (ex && ex.v && norm(ex.v) !== norm(prenom)) return { ok: false, erreur: "Cette place est déjà prise par " + ex.v };
           if (v) for (var k in x.cases) if (k !== c.key && k.split("|")[0] === type && norm(x.cases[k].v) === norm(prenom)) return { ok: false, erreur: "Vous êtes déjà inscrit(e) sur une autre date" };
         }
@@ -403,7 +403,7 @@
           '<div class="grille-item"><button class="coche' + (coches[it[0]] ? " ok" : "") + '" data-ecos="' + id + '" data-it="' + it[0] + '">' + (coches[it[0]] ? "✓" : "") + '</button><div class="txt"><small>' + esc(it[1]) + "</small>" + esc(it[2]) + "</div></div>";
       }).join("") +
       '<div class="total"><span>Total</span><b>' + total + " / " + items.length + '</b></div><div class="ligne-flex" style="margin-top:10px"><button class="btn discret" data-ecos-raz="' + id + '">Remettre à zéro</button><button class="btn discret" data-act="imprimer">Imprimer</button></div></div></details>' +
-      '<p class="petit doux">Source : ' + esc(window.REF_COLLEGE || "") + ". Format : guide de rédaction d'une station d'ECOS, Médecine Sorbonne Université.</p>";
+      '<p class="petit doux">Source : ' + esc(window.REF_COLLEGE || "") + (function () { var ch = g.chapitre && (window.COLLEGE || []).filter(function (c) { return c.n === +g.chapitre; })[0]; return ch ? ' — <a href="#college/' + ch.n + '">Chapitre ' + ch.n + " : " + esc(ch.titre) + "</a>" : ""; })() + ". Format : guide de rédaction d'une station d'ECOS, Médecine Sorbonne Université.</p>";
   }
 
   /* ---------------- évaluations ---------------- */
@@ -488,7 +488,9 @@
     return noteQRM(rep || [], q.reponses, q.propositions.length);
   }
   function srcHtml(s) {
-    if (!s || !(s.item || s.intitule || s.autre)) return "";
+    if (!s || !(s.chapitre || s.item || s.intitule || s.autre)) return "";
+    var ch = s.chapitre && (window.COLLEGE || []).filter(function (c) { return c.n === +s.chapitre; })[0];
+    if (ch) return '<div class="source">' + esc(window.REF_COLLEGE) + ' — <a href="#college/' + ch.n + '"><b>Chapitre ' + ch.n + " : " + esc(ch.titre) + "</b></a> (" + esc(ch.items) + ")" + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
     return '<div class="source">' + esc(window.REF_COLLEGE) + (s.item ? " — <b>Item " + esc(s.item) + "</b>" : "") + (s.intitule ? " : " + esc(s.intitule) : "") + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
   }
   function blocQuestion(q, rep, valide, prefixe) {
@@ -632,7 +634,7 @@
     }
     var s = q.source || {};
     h += edTitre("Source (Collège de pédiatrie, 9e éd.)") +
-      '<div class="ed-source">' + edLigne("source.item", s.item, "Item n°") + edLigne("source.page", s.page, "Page") + "</div>" +
+      '<div class="ed-source">' + edLigne("source.chapitre", s.chapitre, "Chapitre n°") + edLigne("source.item", s.item, "Item n°") + edLigne("source.page", s.page, "Page") + "</div>" +
       edLigne("source.intitule", s.intitule, "Intitulé de l'item") +
       '<div style="margin-top:6px">' + edLigne("source.autre", s.autre, "Voir aussi (recommandation, article…)") + "</div></div>" +
       '<button class="btn plein" data-ed="enregistrer">Enregistrer</button>' +
@@ -679,8 +681,9 @@
     }
     if (err) { toast(err); return; }
     var s = q.source || {};
-    ["item", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
+    ["chapitre", "item", "page", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
     if (s.item && /^\d+$/.test(s.item)) s.item = +s.item;
+    if (s.chapitre && /^\d+$/.test(s.chapitre)) s.chapitre = +s.chapitre;
     if (Object.keys(s).length) q.source = s; else delete q.source;
     var id = edition.id;
     envoyer({ action: "quizSet", code: codeMarie, id: id, question: q }).then(function (r) {
