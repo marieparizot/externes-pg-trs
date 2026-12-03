@@ -106,6 +106,7 @@
     arc:             { titre: "ARC / ECOS", rendu: pageArc },
     ecos:            { titre: "Grille d'ECOS", rendu: pageEcos },
     ecosedit:        { titre: "Modifier une grille", rendu: pageEcosEdit },
+    college:         { titre: "Collège de pédiatrie", rendu: pageCollege },
     quiz:            { titre: "Quiz de pédiatrie", rendu: pageQuiz },
     quizedit:        { titre: "Modifier une question", rendu: pageQuizEdit },
     evaluations:     { titre: "Évaluations mi / fin de stage", rendu: pageEvaluations },
@@ -168,6 +169,7 @@
 
   /* ---------------- accueil ---------------- */
   var TUILES = [
+    ["college", "Collège de pédiatrie", "Le référentiel CNPU (9e éd.) en fiches, chapitre par chapitre"],
     ["fonctionnement", "Fonctionnement du service", "Journée type, règles, Orbis"],
     ["cours", "Cours du service", "Toutes les dates"],
     ["consultations", "Consultations", "Cochez celles suivies"],
@@ -193,9 +195,66 @@
         '<div class="ligne-flex" style="margin-top:10px;gap:8px"><button class="btn" data-act="lien-copier">Copier</button>' +
         (navigator.share ? '<button class="btn sec" data-act="lien-partager">Envoyer…</button>' : "") + "</div></div>" : "") +
       (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
-      '<div class="tuiles">' + TUILES.map(function (t) {
-        return '<a class="tuile" href="#' + t[0] + '"><b>' + t[1] + "</b><small>" + t[2] + "</small></a>";
+      '<div class="tuiles">' + TUILES.map(function (t, i) {
+        return '<a class="tuile t' + i + '" href="#' + t[0] + '"><b>' + t[1] + "</b><small>" + t[2] + "</small></a>";
       }).join("") + "</div>";
+  }
+
+  /* ---------------- Collège : référentiel CNPU 9e éd., texte repris tel quel ---------------- */
+  var CHAP = {}, CHAP_ERR = {}, CLES_COLL = {}, rechColl = "";
+  function versionSite() { var sc = document.querySelector('script[src*="config.js"]'); return (sc && (sc.getAttribute("src").match(/v=(\d+)/) || [])[1]) || ""; }
+  function cleCollege(sel) {
+    var k = Array.prototype.join.call(sel, ",");
+    if (!CLES_COLL[k]) CLES_COLL[k] = crypto.subtle.importKey("raw", new TextEncoder().encode(window.CLE_SITE || ""), "PBKDF2", false, ["deriveKey"])
+      .then(function (b) { return crypto.subtle.deriveKey({ name: "PBKDF2", salt: sel, iterations: 200000, hash: "SHA-256" }, b, { name: "AES-GCM", length: 256 }, false, ["decrypt"]); });
+    return CLES_COLL[k];
+  }
+  function chargerChapitre(n) {
+    var nom = (n < 10 ? "0" : "") + n;
+    fetch("data/college/" + nom + ".txt?v=" + versionSite()).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (b64) {
+      var b = atob(b64.trim()), d = new Uint8Array(b.length);
+      for (var i = 0; i < b.length; i++) d[i] = b.charCodeAt(i);
+      var sel = d.slice(0, 16), iv = d.slice(16, 28);
+      return cleCollege(sel).then(function (k) { return crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, k, d.slice(28)); });
+    }).then(function (buf) { CHAP[n] = new TextDecoder().decode(buf); }, function () { CHAP_ERR[n] = true; })
+      .then(function () { var r = route(); if (r.page === "college" && +r.arg === n) rendre(); });
+  }
+  function filtrerCollege(v) {
+    rechColl = v; var q = norm(v);
+    app.querySelectorAll(".coll-ligne").forEach(function (a) { a.classList.toggle("cache", !!q && a.dataset.s.indexOf(q) < 0); });
+    app.querySelectorAll(".coll-partie").forEach(function (g) { g.classList.toggle("cache", !g.querySelector(".coll-ligne:not(.cache)")); });
+  }
+  function pageCollege(arg) {
+    var L = window.COLLEGE || [];
+    var source = '<p class="petit doux">' + esc(window.REF_COLLEGE || "") + ". Texte repris sans modification du site du Collège national des pédiatres universitaires (pedia-univ.fr).</p>";
+    if (arg) {
+      var n = +arg, i = -1;
+      L.forEach(function (c, j) { if (c.n === n) i = j; });
+      var c = L[i];
+      if (!c) return '<div class="carte">Chapitre introuvable.</div>';
+      var tete = '<div class="carte coll-tete"><div class="petit doux">Chapitre ' + c.n + " · " + esc(c.items) + " · " + esc(c.partie) + "</div><h2>" + esc(c.titre) + "</h2>" +
+        '<div class="coll-legende petit"><span class="rA">Rang A</span><span class="rB">Rang B</span><span class="rC">Rang C</span></div></div>';
+      var corps;
+      if (CHAP[n]) corps = '<article class="carte fiche">' + CHAP[n] + "</article>";
+      else if (CHAP_ERR[n]) corps = '<div class="carte">Chapitre indisponible hors connexion. <a href="' + esc(c.lien) + '" target="_blank" rel="noopener">Le lire sur le site du Collège</a>.</div>';
+      else { chargerChapitre(n); corps = '<div class="carte doux">Chargement du chapitre…</div>'; }
+      var prec = L[i - 1], suiv = L[i + 1];
+      return tete + corps +
+        '<div class="ligne-flex" style="justify-content:space-between;gap:8px;margin:10px 0">' +
+        (prec ? '<a class="btn discret" href="#college/' + prec.n + '">‹ Chap. ' + prec.n + "</a>" : "<span></span>") +
+        (suiv ? '<a class="btn discret" href="#college/' + suiv.n + '">Chap. ' + suiv.n + " ›</a>" : "<span></span>") + "</div>" +
+        '<div class="carte">' + source + '<p class="petit"><a href="' + esc(c.lien) + '" target="_blank" rel="noopener">Voir ce chapitre sur le site du Collège</a></p></div>';
+    }
+    var parties = [];
+    L.forEach(function (c) { if (parties.indexOf(c.partie) < 0) parties.push(c.partie); });
+    var h = '<div class="carte"><input class="champ" id="coll-rech" type="search" placeholder="Rechercher un chapitre ou un n° d\'item" value="' + esc(rechColl) + '" autocomplete="off">' + source + "</div>";
+    parties.forEach(function (p) {
+      h += '<div class="carte coll-partie"><h3>' + esc(p) + "</h3>" + L.filter(function (c) { return c.partie === p; }).map(function (c) {
+        return '<a class="coll-ligne" href="#college/' + c.n + '" data-s="' + esc(norm(c.n + " " + c.titre + " " + c.items)) + '"><b>' + c.n + ". " + esc(c.titre) + "</b><small>" + esc(c.items) + "</small></a>";
+      }).join("") + "</div>";
+    });
+    if (rechColl) setTimeout(function () { filtrerCollege(rechColl); }, 0);
+    return h;
   }
 
   /* ---------------- fonctionnement ---------------- */
@@ -815,7 +874,7 @@
     var b = ev.target.closest("button,[data-go]"); if (!b) return;
     var ds = b.dataset;
     if (ds.go) { location.hash = ds.go; return; }
-    if (ds.act === "retour") { var r = route(); location.hash = r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : r.page === "ecosedit" ? (E.some(function (x) { return x.id === r.arg; }) ? "#ecos/" + r.arg : "#arc/grilles") : "#"; return; }
+    if (ds.act === "retour") { var r = route(); location.hash = r.page === "college" && r.arg ? "#college" : r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : r.page === "ecosedit" ? (E.some(function (x) { return x.id === r.arg; }) ? "#ecos/" + r.arg : "#arc/grilles") : "#"; return; }
     if (ds.ede) { actionEditionE(ds.ede, ds); return; }
     if (ds.emodif) { editionE = null; location.hash = "#ecosedit/" + ds.emodif; return; }
     if (ds.act === "e-nouvelle") { editionE = nouvelleEditionE("nouveau"); location.hash = "#ecosedit/" + editionE.id; return; }
@@ -915,6 +974,7 @@
     var t = ev.target;
     if (editionE && t.dataset.fe) { poserChemin(editionE.g, t.dataset.fe, t.dataset.lignes ? t.value.split("\n") : t.value); return; }
     if (edition && t.dataset.f) { poserChemin(edition.q, t.dataset.f, t.dataset.lignes ? t.value.split("\n") : t.value); return; }
+    if (t.id === "coll-rech") { filtrerCollege(t.value); return; }
     if (t.dataset.qroc) { if (t.dataset.qroc === "q") quiz.rep = t.value; else { var e = +t.dataset.qroc.slice(1); quiz.kfp[e] = { rep: t.value, valide: false }; } }
   });
   app.addEventListener("submit", function (ev) {
@@ -950,8 +1010,7 @@
 
   /* Mise à jour du site : si une nouvelle version est en ligne, on recharge la page toute seule. */
   function verifierVersion() {
-    var sc = document.querySelector('script[src*="config.js"]');
-    var ici = sc && (sc.getAttribute("src").match(/v=(\d+)/) || [])[1];
+    var ici = versionSite();
     if (!ici) return;
     fetch("index.html?_=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
       var enLigne = (t.match(/config\.js\?v=(\d+)/) || [])[1];
