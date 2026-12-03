@@ -1,0 +1,226 @@
+/**
+ * Site des externes — serveur Google Apps Script (relié à une Google Sheet de Marie).
+ * Stocke : cases d'inscription (ARC/ECOS, évaluations, consultations), mur de messages,
+ * messages privés à Marie (envoyés aussi par e-mail au propriétaire de la feuille).
+ *
+ * Installation : voir backend/MODE-EMPLOI.md
+ */
+
+var FEUILLE_CASES = 'Cases';
+var FEUILLE_MUR = 'Mur';
+var FEUILLE_PRIVES = 'Messages à Marie';
+// Empreinte (SHA-256) de la clé du lien secret : la clé elle-même n'est écrite nulle part ici.
+var CLE_EMPREINTE = 'd1d9609d36db4e06a599645b09bfbf33198dcc71e78b7c91eb771028b508ca92';
+
+function cleValide_(cle) {
+  if (!cle) return false;
+  var o = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(cle), Utilities.Charset.UTF_8);
+  var hex = o.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+  return hex === CLE_EMPREINTE;
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Site des externes')
+    .addItem('Définir mon code Marie', 'definirCodeMarie')
+    .addItem('Envoyer les messages privés par mail : oui / non', 'basculerMail')
+    .addToUi();
+}
+
+function definirCodeMarie() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Code Marie', 'Choisissez un code (6 caractères minimum). Il vous sera demandé sur le site quand vous vous identifiez « Marie ».', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var code = String(r.getResponseText() || '').trim();
+  if (code.length < 6) { ui.alert('Code trop court (6 caractères minimum).'); return; }
+  PropertiesService.getScriptProperties().setProperty('CODE_MARIE', code);
+  preparerFeuilles_();
+  ui.alert('Code enregistré.');
+}
+
+function basculerMail() {
+  var p = PropertiesService.getScriptProperties();
+  var actuel = p.getProperty('MAIL_OFF') === '1';
+  p.setProperty('MAIL_OFF', actuel ? '0' : '1');
+  SpreadsheetApp.getUi().alert(actuel ? 'Les messages privés vous seront envoyés par mail.' : 'Plus d\'envoi par mail (les messages restent dans la feuille).');
+}
+
+/* ------------------------------------------------------------------ */
+
+function doGet(e) {
+  return repondre_(function () {
+    var p = (e && e.parameter) || {};
+    if (!cleValide_(p.cle)) return { ok: false, erreur: 'Accès réservé' };
+    if (p.action === 'ping') return { ok: true };
+    return Object.assign({ ok: true }, etatPublic_());
+  });
+}
+
+function doPost(e) {
+  return repondre_(function () {
+    var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!cleValide_(d.cle)) return { ok: false, erreur: 'Accès réservé' };
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      switch (d.action) {
+        case 'verifierCode': return { ok: estMarie_(d.code) };
+        case 'set':          return poserCase_(d);
+        case 'mur':          return posterMur_(d);
+        case 'murSuppr':     return supprimerMur_(d);
+        case 'prive':        return posterPrive_(d);
+        case 'lirePrives':   return lirePrives_(d);
+        default:             return { ok: false, erreur: 'Action inconnue' };
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+
+function repondre_(fn) {
+  var out;
+  try { out = fn(); } catch (err) { out = { ok: false, erreur: String(err && err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function feuille_(nom, entetes) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var f = ss.getSheetByName(nom);
+  if (!f) {
+    f = ss.insertSheet(nom); f.appendRow(entetes); f.setFrozenRows(1);
+    // colonnes de texte en format « texte brut » (évite les conversions en date / nombre)
+    var col = { 'Cases': [1, 2, 3], 'Mur': [1, 2, 3], 'Messages à Marie': [2, 3] }[nom] || [];
+    col.forEach(function (c) { f.getRange(1, c, f.getMaxRows(), 1).setNumberFormat('@'); });
+  }
+  return f;
+}
+function preparerFeuilles_() {
+  feuille_(FEUILLE_CASES, ['clé', 'valeur', 'par', 'horodatage']);
+  feuille_(FEUILLE_MUR, ['id', 'prénom', 'message', 'horodatage']);
+  feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']);
+}
+
+function norm_(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+function propre_(s, max) {
+  var t = String(s || '').replace(/[<>]/g, '').trim().slice(0, max || 80);
+  return /^[=+\-@]/.test(t) ? "'" + t : t; // jamais interprété comme une formule
+}
+function estMarie_(code) {
+  var vrai = PropertiesService.getScriptProperties().getProperty('CODE_MARIE');
+  return !!vrai && String(code || '') === vrai;
+}
+
+function lireCases_() {
+  var f = feuille_(FEUILLE_CASES, ['clé', 'valeur', 'par', 'horodatage']);
+  var v = f.getDataRange().getValues();
+  var cases = {}, lignes = {};
+  for (var i = 1; i < v.length; i++) {
+    if (!v[i][0]) continue;
+    cases[v[i][0]] = { v: String(v[i][1]), par: String(v[i][2]), ts: v[i][3] ? new Date(v[i][3]).getTime() : 0 };
+    lignes[v[i][0]] = i + 1;
+  }
+  return { f: f, cases: cases, lignes: lignes };
+}
+
+function etatPublic_() {
+  var c = lireCases_().cases;
+  var f = feuille_(FEUILLE_MUR, ['id', 'prénom', 'message', 'horodatage']);
+  var v = f.getDataRange().getValues(), mur = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!v[i][0]) continue;
+    mur.push({ id: String(v[i][0]), prenom: String(v[i][1]), texte: String(v[i][2]), ts: new Date(v[i][3]).getTime() });
+  }
+  mur.sort(function (a, b) { return b.ts - a.ts; });
+  return { cases: c, mur: mur.slice(0, 300) };
+}
+
+/* Règles :
+   - med|…               : réservé à Marie (médecins évaluateurs)
+   - consult|<prénom>|…  : seulement l'externe concerné (ou Marie)
+   - arc|… mi|… fin|…    : une case occupée ne peut être prise/vidée que par son auteur (ou Marie),
+                           et un externe ne s'inscrit qu'une fois par type (arc / mi / fin). */
+function poserCase_(d) {
+  var cle = String(d.key || ''), prenom = propre_(d.prenom, 40), valeur = propre_(d.value, 60);
+  var admin = estMarie_(d.code);
+  if (!cle || cle.length > 120) return { ok: false, erreur: 'Case invalide' };
+  if (!prenom) return { ok: false, erreur: 'Prénom manquant' };
+  var type = cle.split('|')[0];
+  if (['arc', 'mi', 'fin', 'med', 'consult'].indexOf(type) < 0) return { ok: false, erreur: 'Case inconnue' };
+
+  var L = lireCases_(), existant = L.cases[cle];
+  if (type === 'med' && !admin) return { ok: false, erreur: 'Case réservée à Marie' };
+  if (type === 'consult' && !admin && norm_(cle.split('|')[1]) !== norm_(prenom)) return { ok: false, erreur: 'Vous ne pouvez cocher que vos propres consultations' };
+
+  if ((type === 'arc' || type === 'mi' || type === 'fin') && !admin) {
+    if (existant && existant.v && norm_(existant.v) !== norm_(prenom)) return { ok: false, erreur: 'Cette place est déjà prise par ' + existant.v };
+    if (valeur) {
+      if (norm_(valeur) !== norm_(prenom)) return { ok: false, erreur: 'Inscrivez votre propre prénom' };
+      for (var k in L.cases) {
+        if (k !== cle && k.split('|')[0] === type && L.cases[k].v && norm_(L.cases[k].v) === norm_(prenom)) {
+          return { ok: false, erreur: 'Vous êtes déjà inscrit(e) sur une autre date' };
+        }
+      }
+    }
+  }
+
+  var maintenant = new Date();
+  if (L.lignes[cle]) {
+    if (valeur) L.f.getRange(L.lignes[cle], 2, 1, 3).setValues([[valeur, prenom, maintenant]]);
+    else L.f.deleteRow(L.lignes[cle]);
+  } else if (valeur) {
+    L.f.appendRow([cle, valeur, prenom, maintenant]);
+  }
+  return Object.assign({ ok: true }, etatPublic_());
+}
+
+function posterMur_(d) {
+  var prenom = propre_(d.prenom, 40), texte = propre_(d.texte, 1000);
+  if (!prenom || !texte) return { ok: false, erreur: 'Message vide' };
+  var f = feuille_(FEUILLE_MUR, ['id', 'prénom', 'message', 'horodatage']);
+  f.appendRow([Utilities.getUuid().slice(0, 8), prenom, texte, new Date()]);
+  return Object.assign({ ok: true }, etatPublic_());
+}
+
+function supprimerMur_(d) {
+  var f = feuille_(FEUILLE_MUR, ['id', 'prénom', 'message', 'horodatage']);
+  var v = f.getDataRange().getValues(), admin = estMarie_(d.code);
+  for (var i = v.length - 1; i >= 1; i--) {
+    if (String(v[i][0]) === String(d.id)) {
+      if (!admin && norm_(v[i][1]) !== norm_(d.prenom)) return { ok: false, erreur: 'Vous ne pouvez supprimer que vos messages' };
+      f.deleteRow(i + 1);
+    }
+  }
+  return Object.assign({ ok: true }, etatPublic_());
+}
+
+function posterPrive_(d) {
+  var prenom = propre_(d.prenom, 40), texte = propre_(d.texte, 3000);
+  if (!prenom || !texte) return { ok: false, erreur: 'Message vide' };
+  feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']).appendRow([new Date(), prenom, texte]);
+  if (PropertiesService.getScriptProperties().getProperty('MAIL_OFF') !== '1') {
+    try {
+      MailApp.sendEmail({
+        to: Session.getEffectiveUser().getEmail(),
+        subject: '[Site des externes] Message de ' + prenom,
+        body: texte + '\n\n— envoyé depuis le site des externes'
+      });
+    } catch (e) { /* quota ou autorisation : le message reste dans la feuille */ }
+  }
+  return { ok: true };
+}
+
+function lirePrives_(d) {
+  if (!estMarie_(d.code)) return { ok: false, erreur: 'Code incorrect' };
+  var v = feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']).getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!v[i][2]) continue;
+    out.push({ ts: new Date(v[i][0]).getTime(), prenom: String(v[i][1]), texte: String(v[i][2]) });
+  }
+  out.sort(function (a, b) { return b.ts - a.ts; });
+  return { ok: true, messages: out };
+}

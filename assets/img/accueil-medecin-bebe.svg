@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" role="img" aria-label="Un médecin ausculte un bébé">
+  <defs>
+    <linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6f3f6"/><stop offset="1" stop-color="#cfe6ec"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="440" fill="url(#ciel)"/>
+  <!-- décor : bulles et petits cœurs -->
+  <circle cx="700" cy="80" r="70" fill="#ffffff" opacity=".55"/>
+  <circle cx="600" cy="40" r="26" fill="#ffffff" opacity=".5"/>
+  <circle cx="60" cy="60" r="34" fill="#ffffff" opacity=".45"/>
+  <path d="M505 120c0-12 16-16 22-5 6-11 22-7 22 5 0 14-22 26-22 26s-22-12-22-26z" fill="#e8789a" opacity=".8"/>
+  <path d="M735 205c0-8 11-11 15-3 4-8 15-5 15 3 0 9-15 18-15 18s-15-9-15-18z" fill="#e8789a" opacity=".55"/>
+  <!-- croix médicale -->
+  <g transform="translate(420 70)" opacity=".85">
+    <rect x="-9" y="-26" width="18" height="52" rx="5" fill="#2f7d95"/>
+    <rect x="-26" y="-9" width="52" height="18" rx="5" fill="#2f7d95"/>
+  </g>
+
+  <!-- table d'examen -->
+  <rect x="360" y="362" width="420" height="30" rx="15" fill="#ffffff"/>
+  <rect x="360" y="380" width="420" height="12" rx="6" fill="#e8789a" opacity=".35"/>
+  <rect x="400" y="392" width="16" height="48" fill="#b9d6de"/>
+  <rect x="724" y="392" width="16" height="48" fill="#b9d6de"/>
+
+  <!-- ===== bébé allongé ===== -->
+  <!-- jambes repliées -->
+  <ellipse cx="452" cy="318" rx="20" ry="34" transform="rotate(-28 452 318)" fill="#fdeef3" stroke="#f3c2d1" stroke-width="3"/>
+  <ellipse cx="482" cy="306" rx="20" ry="36" transform="rotate(-12 482 306)" fill="#fdeef3" stroke="#f3c2d1" stroke-width="3"/>
+  <circle cx="440" cy="288" r="13" fill="#fde3d3"/>
+  <circle cx="478" cy="272" r="13" fill="#fde3d3"/>
+  <!-- corps (grenouillère) -->
+  <ellipse cx="560" cy="334" rx="96" ry="34" fill="#fdeef3" stroke="#f3c2d1" stroke-width="3"/>
+  <!-- bras levé -->
+  <path d="M620 322c8-22 18-38 30-46" fill="none" stroke="#fdeef3" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="654" cy="272" r="13" fill="#fde3d3"/>
+  <!-- tête -->
+  <circle cx="694" cy="318" r="50" fill="#fde3d3"/>
+  <path d="M676 270c8-10 26-12 34-2-10-2-16 2-18 8" fill="none" stroke="#e9b48c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M668 312q8-8 16 0" fill="none" stroke="#3b2a22" stroke-width="4" stroke-linecap="round"/>
+  <path d="M704 312q8-8 16 0" fill="none" stroke="#3b2a22" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="662" cy="332" r="9" fill="#f7a9b8" opacity=".7"/>
+  <circle cx="728" cy="332" r="9" fill="#f7a9b8" opacity=".7"/>
+  <path d="M684 336q10 10 20 0" fill="none" stroke="#3b2a22" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- ===== médecin ===== -->
+  <!-- blouse -->
+  <path d="M156 440c0-120 22-200 84-206 62 6 84 86 84 206z" fill="#ffffff" stroke="#d5e4e9" stroke-width="3"/>
+  <!-- tenue bleue (col en V) -->
+  <path d="M206 236l34 58 34-58c-12-3-22-4-34-4s-22 1-34 4z" fill="#2f7d95"/>
+  <path d="M212 238l-4 118M268 238l4 118" stroke="#d5e4e9" stroke-width="3" fill="none"/>
+  <!-- poche + stylo -->
+  <rect x="174" y="320" width="32" height="30" rx="6" fill="none" stroke="#d5e4e9" stroke-width="3"/>
+  <rect x="182" y="308" width="6" height="22" rx="3" fill="#e8789a"/>
+  <!-- cou -->
+  <rect x="226" y="206" width="28" height="34" rx="10" fill="#f2c6a5"/>
+  <!-- tête -->
+  <path d="M180 150c-2 50 -8 84 -16 104 22 4 40 -4 50 -14z M300 150c2 50 8 84 16 104 -22 4 -40 -4 -50 -14z" fill="#e2bb6a"/>
+  <circle cx="240" cy="160" r="54" fill="#f2c6a5"/>
+  <!-- cheveux (chignon) -->
+    <path d="M184 164c-6-50 22-80 56-80s62 30 56 80c-6-26-22-44-40-50-16 14-42 24-72 50z" fill="#ecc978"/>
+  <path d="M240 90c-20 8-30 24-34 40" fill="none" stroke="#d9ae55" stroke-width="4" stroke-linecap="round"/>
+  <!-- visage -->
+  <circle cx="222" cy="166" r="6" fill="#3b2a22"/>
+  <circle cx="264" cy="166" r="6" fill="#3b2a22"/>
+  <circle cx="208" cy="186" r="9" fill="#f7a9b8" opacity=".6"/>
+  <circle cx="278" cy="186" r="9" fill="#f7a9b8" opacity=".6"/>
+  <path d="M228 190q15 12 30 0" fill="none" stroke="#3b2a22" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- stéthoscope : embouts aux oreilles, autour du cou, tube jusqu'au pavillon -->
+  <path d="M186 172c-6 30 0 58 24 72M294 172c6 30 0 58-24 72" fill="none" stroke="#1f5a6c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M210 244q30 26 60 0" fill="none" stroke="#1f5a6c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M240 257c0 60 80 90 150 82s140 4 182 -14" fill="none" stroke="#1f5a6c" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- bras tendu vers le bébé -->
+  <path d="M292 262c60 40 150 58 252 54" fill="none" stroke="#d5e4e9" stroke-width="40" stroke-linecap="round"/>
+  <path d="M305 262c56 40 140 58 239 54" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round"/>
+  <circle cx="560" cy="316" r="17" fill="#f2c6a5"/>
+  <!-- pavillon sur la poitrine du bébé -->
+  <circle cx="582" cy="322" r="16" fill="#e8789a" stroke="#ffffff" stroke-width="5"/>
+  <circle cx="582" cy="322" r="5" fill="#ffffff"/>
+</svg>

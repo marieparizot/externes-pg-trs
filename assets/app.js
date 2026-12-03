@@ -1,0 +1,562 @@
+/* Site des externes — pédiatrie Trousseau. Application monopage, sans dépendance. */
+(function () {
+  "use strict";
+
+  var S = window.SITE, Q = window.QUIZ || [], E = window.ECOS || [];
+  var API = (window.CONFIG && window.CONFIG.API_URL) || "";
+  var DEMO = !API;
+  var LS = {
+    get: function (k, d) { try { var v = localStorage.getItem("externes." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("externes." + k, JSON.stringify(v)); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem("externes." + k); } catch (e) {} }
+  };
+
+  var etat = LS.get("cache", { cases: {}, mur: [] });
+  var moi = LS.get("prenom", "");
+  var codeMarie = LS.get("code", "");
+  var app = document.getElementById("app");
+
+  /* ---------------- utilitaires ---------------- */
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function joli(p) { p = String(p || "").trim().replace(/\s+/g, " "); return p.replace(/(^|[\s-])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }); }
+  function estMarie() { return norm(moi) === "marie" && !!codeMarie; }
+  var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  function d(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function dateLongue(iso) { var x = d(iso); return JOURS[x.getDay()] + " " + x.getDate() + " " + MOIS[x.getMonth()] + " " + x.getFullYear(); }
+  function dateCourte(iso) { var x = d(iso); return JOURS[x.getDay()].slice(0, 3) + ". " + x.getDate() + " " + MOIS[x.getMonth()]; }
+  function aujourdhui() { var x = new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
+  function quand(ts) {
+    var x = new Date(ts), n = new Date(), m = Math.round((n - x) / 60000);
+    if (m < 1) return "à l'instant"; if (m < 60) return "il y a " + m + " min";
+    if (x.toDateString() === n.toDateString()) return "aujourd'hui " + x.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return x.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " " + x.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  }
+  function toast(t) {
+    var el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2800);
+  }
+
+  /* ---------------- données partagées ---------------- */
+  function enregistrer(r) {
+    if (r && r.cases) etat.cases = r.cases;
+    if (r && r.mur) etat.mur = r.mur;
+    LS.set("cache", etat);
+  }
+  function charger() {
+    if (DEMO) { enregistrer(demo.etat()); return Promise.resolve(); }
+    return fetch(API + "?action=etat&cle=" + encodeURIComponent(window.CLE_SITE || "") + "&t=" + Date.now()).then(function (r) { return r.json(); })
+      .then(function (r) { if (r.ok) enregistrer(r); })
+      .catch(function () { toast("Hors connexion : affichage des dernières données"); });
+  }
+  function envoyer(charge) {
+    if (DEMO) return Promise.resolve(demo.post(charge)).then(apres);
+    return fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ cle: window.CLE_SITE || "" }, charge)) })
+      .then(function (r) { return r.json(); }).then(apres)
+      .catch(function () { toast("Pas de connexion : réessayez dans un instant"); return { ok: false }; });
+    function apres(r) { if (r && r.ok) enregistrer(r); else if (r && r.erreur) toast(r.erreur); return r || { ok: false }; }
+  }
+  function poser(cle, valeur) {
+    return envoyer({ action: "set", key: cle, value: valeur || "", prenom: moi, code: codeMarie }).then(function (r) { rendre(); return r; });
+  }
+
+  /* Mode démo : même logique que le serveur, stockée sur l'appareil. */
+  var demo = {
+    lire: function () { return LS.get("demo", { cases: {}, mur: [], prives: [] }); },
+    ecrire: function (x) { LS.set("demo", x); },
+    etat: function () { var x = this.lire(); return { ok: true, cases: x.cases, mur: x.mur.slice().sort(function (a, b) { return b.ts - a.ts; }) }; },
+    post: function (c) {
+      var x = this.lire(), admin = !!c.code, prenom = String(c.prenom || "").trim();
+      if (c.action === "verifierCode") return { ok: String(c.code || "").length >= 6 };
+      if (c.action === "set") {
+        var type = c.key.split("|")[0], ex = x.cases[c.key], v = String(c.value || "").trim();
+        if (type === "med" && !admin) return { ok: false, erreur: "Case réservée à Marie" };
+        if (type === "consult" && !admin && norm(c.key.split("|")[1]) !== norm(prenom)) return { ok: false, erreur: "Vous ne pouvez cocher que vos propres consultations" };
+        if (["arc", "mi", "fin"].indexOf(type) >= 0 && !admin) {
+          if (ex && ex.v && norm(ex.v) !== norm(prenom)) return { ok: false, erreur: "Cette place est déjà prise par " + ex.v };
+          if (v) for (var k in x.cases) if (k !== c.key && k.split("|")[0] === type && norm(x.cases[k].v) === norm(prenom)) return { ok: false, erreur: "Vous êtes déjà inscrit(e) sur une autre date" };
+        }
+        if (v) x.cases[c.key] = { v: v, par: prenom, ts: Date.now() }; else delete x.cases[c.key];
+      } else if (c.action === "mur") {
+        x.mur.push({ id: Math.random().toString(36).slice(2, 10), prenom: prenom, texte: String(c.texte).slice(0, 1000), ts: Date.now() });
+      } else if (c.action === "murSuppr") {
+        x.mur = x.mur.filter(function (m) { return !(m.id === c.id && (admin || norm(m.prenom) === norm(prenom))); });
+      } else if (c.action === "prive") {
+        x.prives.push({ prenom: prenom, texte: c.texte, ts: Date.now() }); this.ecrire(x); return { ok: true };
+      } else if (c.action === "lirePrives") {
+        return { ok: true, messages: x.prives.slice().sort(function (a, b) { return b.ts - a.ts; }) };
+      }
+      this.ecrire(x); return this.etat();
+    }
+  };
+
+  /* ---------------- navigation ---------------- */
+  var PAGES = {
+    "":              { titre: "Accueil", rendu: pageAccueil },
+    fonctionnement:  { titre: "Fonctionnement du service", rendu: pageFonctionnement },
+    cours:           { titre: "Cours du service", rendu: pageCours },
+    consultations:   { titre: "Consultations", rendu: pageConsultations },
+    arc:             { titre: "ARC / ECOS", rendu: pageArc },
+    ecos:            { titre: "Grille d'ECOS", rendu: pageEcos },
+    quiz:            { titre: "Quiz de pédiatrie", rendu: pageQuiz },
+    evaluations:     { titre: "Évaluations mi / fin de stage", rendu: pageEvaluations },
+    mur:             { titre: "Messagerie de tous", rendu: pageMur },
+    marie:           { titre: "Écrire à Marie", rendu: pageMarie },
+    credits:         { titre: "À propos", rendu: pageCredits }
+  };
+  function route() { var h = location.hash.replace(/^#\/?/, "").split("/"); return { page: h[0] || "", arg: h[1] || "" }; }
+  var minuterieMur = null;
+
+  function rendre() {
+    clearInterval(minuterieMur);
+    if (!moi) return pageConnexion();
+    var r = route(), p = PAGES[r.page] || PAGES[""];
+    var html =
+      '<header class="entete"><div class="entete-ligne">' +
+      (r.page ? '<button class="retour" data-act="retour" aria-label="Retour">‹</button>' : '<img class="logo-mini" src="assets/icon.svg" alt="">') +
+      '<div class="titre-page">' + esc(r.page ? p.titre : "Externes · Pédiatrie Trousseau") + "</div>" +
+      '<button class="moi" data-act="moi">' + (estMarie() ? "👩‍⚕️ " : "👤 ") + esc(moi) + "</button>" +
+      "</div></header><main>" + (DEMO && estMarie() ? '<div class="note">Mode démo : le site n\'est pas encore relié à la Google Sheet, les données restent sur cet appareil. Voir <code>backend/MODE-EMPLOI.md</code>.</div>' : "") +
+      p.rendu(r.arg) + '<div class="pied"><a href="#credits">À propos · crédits photos</a></div></main>';
+    var y = window.scrollY, memePage = rendre.derniere === location.hash;
+    app.innerHTML = html;
+    rendre.derniere = location.hash;
+    if (!memePage) window.scrollTo(0, 0); else window.scrollTo(0, y);
+    if (r.page === "mur") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "mur" && !document.activeElement.matches("textarea")) rendre(); }); }, 30000);
+  }
+  window.addEventListener("hashchange", rendre);
+
+  /* ---------------- connexion ---------------- */
+  function pageConnexion() {
+    app.innerHTML =
+      '<div class="connexion">' +
+      '<div class="photo"><img src="assets/img/bebe-auscultation-1.jpg" alt="Médecin auscultant un nourrisson"></div>' +
+      "<h1>Bienvenue en pédiatrie 👋</h1>" +
+      '<p class="doux">Stage des externes ' + esc(S.stage.periode) + ".<br>Identifiez-vous avec votre prénom.</p>" +
+      '<div class="prenoms">' + S.stage.prenoms.map(function (p) { return '<button class="chip" data-prenom="' + esc(p) + '">' + esc(p) + "</button>"; }).join("") + "</div>" +
+      '<form id="f-connexion"><input class="champ" id="prenom" autocomplete="given-name" placeholder="Votre prénom" maxlength="30" required>' +
+      '<div id="zone-code" class="cache" style="margin-top:10px"><input class="champ" id="code" type="password" placeholder="Code de Marie" autocomplete="current-password"></div>' +
+      '<button class="btn plein" style="margin-top:12px">Entrer</button></form>' +
+      '<p class="petit doux" style="margin-top:14px">Le prénom « Marie » est réservé à la responsable des externes (un code est demandé).</p></div>';
+    var champ = document.getElementById("prenom"), zone = document.getElementById("zone-code");
+    function maj() { zone.classList.toggle("cache", norm(champ.value) !== "marie"); }
+    champ.addEventListener("input", maj);
+    app.querySelectorAll("[data-prenom]").forEach(function (b) { b.onclick = function () { champ.value = b.dataset.prenom; maj(); }; });
+    document.getElementById("f-connexion").onsubmit = function (ev) {
+      ev.preventDefault();
+      var p = joli(champ.value); if (!p) return;
+      if (norm(p) === "marie") {
+        var c = document.getElementById("code").value;
+        envoyer({ action: "verifierCode", code: c }).then(function (r) {
+          if (r.ok) { moi = "Marie"; codeMarie = c; LS.set("prenom", moi); LS.set("code", c); charger().then(rendre); }
+          else toast("Code incorrect");
+        });
+        return;
+      }
+      moi = p; codeMarie = ""; LS.set("prenom", p); LS.del("code"); charger().then(rendre);
+    };
+  }
+
+  /* ---------------- accueil ---------------- */
+  var TUILES = [
+    ["fonctionnement", "🏥", "Fonctionnement du service", "Journée type, règles, Orbis"],
+    ["cours", "📚", "Cours du service", "Toutes les dates"],
+    ["consultations", "🩺", "Consultations", "Cochez celles suivies"],
+    ["arc", "🎓", "ARC / ECOS", "Planning et grilles"],
+    ["quiz", "🧠", "Quiz de pédiatrie", "QRU · QRM · QROC · KFP"],
+    ["evaluations", "📝", "Évaluations", "Mi-stage et fin de stage"],
+    ["mur", "💬", "Messagerie de tous", "Messages visibles par tous"],
+    ["marie", "✉️", "Écrire à Marie", "Message privé"]
+  ];
+  function prochainCours() {
+    var a = aujourdhui();
+    return S.cours.filter(function (c) { return c.date >= a && c.heure !== "Semaine" && c.heure.indexOf("Semaines") < 0; })
+      .sort(function (x, y) { return x.date.localeCompare(y.date); })[0];
+  }
+  function pageAccueil() {
+    var pc = prochainCours();
+    return '<div class="hero hero-dessin"><img src="assets/img/accueil-medecin-bebe.svg" alt="Un médecin ausculte un bébé">' +
+      '<div class="txt"><h1>Bonjour ' + esc(moi) + " !</h1><p>Tu es en stage de pédiatrie générale à l'hôpital Trousseau " + esc(S.stage.periode) + ".</p></div></div>" +
+      (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">📅 Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
+      '<div class="tuiles">' + TUILES.map(function (t) {
+        return '<a class="tuile" href="#' + t[0] + '"><span class="ico">' + t[1] + "</span><b>" + t[2] + "</b><small>" + t[3] + "</small></a>";
+      }).join("") + "</div>" +
+      '<div class="bandeau-photos"><img src="assets/img/nouveau-ne-examen.jpg" alt="Examen d\'un nouveau-né"><img src="assets/img/bebe-auscultation-1.jpg" alt="Auscultation d\'un nourrisson"><img src="assets/img/nourrisson-consultation.jpg" alt="Consultation d\'un nourrisson"></div>';
+  }
+
+  /* ---------------- fonctionnement ---------------- */
+  function pageFonctionnement() {
+    return '<div class="carte"><h2>🏥 ' + esc(S.stage.titre) + "</h2>" + S.stage.service.map(function (s) { return '<span class="pastille" style="margin:2px 4px 2px 0">' + esc(s) + "</span>"; }).join("") + "</div>" +
+      S.fonctionnement.map(function (b) {
+        return '<div class="carte"><h3>' + b.icone + " " + esc(b.titre) + "</h3><ul>" + b.points.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul></div>";
+      }).join("");
+  }
+
+  /* ---------------- cours ---------------- */
+  function pageCours() {
+    var a = aujourdhui();
+    var liste = S.cours.slice().sort(function (x, y) { return x.date.localeCompare(y.date); });
+    return '<div class="carte"><p class="doux petit">Cours pour tous les externes (sauf mention contraire, à 12h). Les cours passés sont grisés.</p>' +
+      liste.map(function (c) {
+        var x = d(c.date);
+        return '<div class="cours' + (c.date < a ? " passe" : "") + '"><div class="date"><b>' + x.getDate() + "</b><span>" + MOIS[x.getMonth()] + "</span></div>" +
+          '<div class="quoi"><b>' + esc(c.theme) + "</b><br><span class=\"doux petit\">" + esc(JOURS[x.getDay()]) + " · " + esc(c.heure) + " · " + esc(c.intervenant) + "</span>" +
+          (c.lien ? '<br><a class="petit" href="' + c.lien + '">S\'inscrire →</a>' : "") + "</div></div>";
+      }).join("") + "</div>" +
+      '<div class="info">🎓 ARC / ECOS tous les vendredis à 12h à partir du 08/01/2027 — <a href="#arc">voir le planning</a>.</div>';
+  }
+
+  /* ---------------- consultations ---------------- */
+  function cleConsult(prenom, id) { return "consult|" + norm(prenom) + "|" + id; }
+  function pageConsultations(arg) {
+    var C = S.consultations, onglet = arg || (estMarie() ? "suivi" : "moi");
+    var h = '<div class="onglets">' +
+      (estMarie() ? '<button data-go="#consultations/suivi" class="' + (onglet === "suivi" ? "actif" : "") + '">Suivi</button>' : '<button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Mes consultations</button>') +
+      '<button data-go="#consultations/planning" class="' + (onglet === "planning" ? "actif" : "") + '">Planning</button></div>';
+    if (onglet === "planning") {
+      h += '<div class="carte"><h3>🗓️ Créneaux de consultation (' + esc(C.horaire) + ')</h3><div class="defile"><table class="tableau"><tr><th>Jour</th><th>Consult. 1</th><th>Consult. 2</th><th>Consult. 3</th></tr>' +
+        C.jours.map(function (j) { return "<tr><td><b>" + esc(j.jour) + "</b></td>" + j.creneaux.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
+        '</table></div><p class="petit doux">Vendredi 12h : ARC / ECOS.</p></div>' +
+        '<div class="carte"><h3>👥 Externes en consultation par semaine</h3><table class="tableau"><tr><th>Semaine du</th><th>Externes</th><th>3e consult. si besoin</th></tr>' +
+        C.planningSemaines.map(function (s) { return "<tr><td>" + esc(s.semaine) + "</td><td><b>" + esc(s.externes) + "</b></td><td>" + esc(s.plus || "—") + "</td></tr>"; }).join("") +
+        "</table></div><div class=\"note\">" + esc(C.note) + "</div>";
+      return h;
+    }
+    if (onglet === "suivi" && estMarie()) {
+      var parExterne = {};
+      Object.keys(etat.cases).forEach(function (k) { var p = k.split("|"); if (p[0] !== "consult") return; (parExterne[etat.cases[k].par || p[1]] = parExterne[etat.cases[k].par || p[1]] || {})[p[2]] = etat.cases[k].v; });
+      var noms = Object.keys(parExterne).sort();
+      h += '<div class="carte"><h3>Consultations suivies par chaque externe</h3>' + (noms.length ? "" : '<p class="doux">Aucune consultation cochée pour l\'instant.</p>') +
+        noms.map(function (n) {
+          var m = parExterne[n], nb = Object.keys(m).length;
+          return '<details class="bloc" style="box-shadow:none;border:1px solid var(--ligne);padding:0 12px"><summary>' + esc(n) + ' <span class="pastille vert">' + nb + " / " + C.medecins.length + "</span></summary><div>" +
+            C.medecins.map(function (med) { return '<div class="petit">' + (m[med.id] ? "✅ " : "⬜️ ") + esc(med.nom) + (m[med.id] && m[med.id] !== "✓" ? ' <span class="doux">— ' + esc(dateCourte(m[med.id])) + "</span>" : "") + "</div>"; }).join("") +
+            "</div></details>";
+        }).join("") + "</div>";
+      return h;
+    }
+    var faits = C.medecins.filter(function (m) { return etat.cases[cleConsult(moi, m.id)]; }).length;
+    h += '<div class="carte"><b>' + faits + " / " + C.medecins.length + ' consultations suivies</b><div class="barre"><i style="width:' + Math.round(100 * faits / C.medecins.length) + '%"></i></div>' +
+      '<p class="petit doux">Cochez la case quand vous avez assisté à la consultation et indiquez la date.</p></div><div class="carte">' +
+      C.medecins.map(function (m) {
+        var v = etat.cases[cleConsult(moi, m.id)], val = v ? v.v : "";
+        return '<div class="medecin"><button class="coche' + (v ? " ok" : "") + '" data-consult="' + m.id + '" aria-label="Consultation suivie">' + (v ? "✓" : "") + "</button>" +
+          '<div class="nom"><b>' + esc(m.nom) + "</b><small>" + esc(m.jours) + "</small></div>" +
+          '<input type="date" data-consult-date="' + m.id + '" value="' + (/^\d{4}-\d{2}-\d{2}$/.test(val) ? val : "") + '" min="2026-12-07" max="2027-02-21" aria-label="Date de la consultation"></div>';
+      }).join("") + '</div><div class="note">' + esc(C.note) + "</div>";
+    return h;
+  }
+
+  /* ---------------- ARC / ECOS ---------------- */
+  function slot(cle, opts) {
+    opts = opts || {};
+    var v = etat.cases[cle], nom = v ? v.v : "";
+    var cls = "slot " + (opts.med ? "med " : "") + (nom ? "pris " : "vide ");
+    var mien = nom && norm(nom) === norm(moi);
+    if (mien && !opts.med) cls += "moi ";
+    if (estMarie()) cls += "admin ";
+    var lib = nom ? esc(nom) : (opts.med ? (estMarie() ? "+ médecin" : "Médecin à venir") : (estMarie() ? "+ externe" : "+ Je m'inscris"));
+    var x = nom && (mien || estMarie()) ? '<span class="x">×</span>' : "";
+    return '<button class="' + cls + '" data-slot="' + esc(cle) + '"' + (opts.med ? ' data-med="1"' : "") + "><span>" + lib + "</span>" + x + "</button>";
+  }
+  function pageArc(arg) {
+    var onglet = arg || "planning";
+    var h = '<div class="onglets"><button data-go="#arc/planning" class="' + (onglet === "planning" ? "actif" : "") + '">Planning</button>' +
+      '<button data-go="#arc/grilles" class="' + (onglet === "grilles" ? "actif" : "") + '">Grilles ECOS</button></div>';
+    if (onglet === "grilles") return h + pageGrilles();
+    h += '<div class="info">' + S.consigneArc + '</div>';
+    S.arc.forEach(function (a) {
+      var badge = a.type === "ARC" ? '<span class="pastille">ARC · 2 externes</span>' : a.type === "ECOS" ? '<span class="pastille rose">ECOS · 1 externe</span>' : '<span class="pastille gris">Bilan</span>';
+      h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><b>' + esc(dateLongue(a.date)) + " · 12h</b>" + badge + "</div>";
+      if (a.places) {
+        h += '<div class="slots">';
+        for (var i = 1; i <= a.places; i++) h += slot("arc|" + a.date + "|" + i);
+        h += "</div>";
+      } else h += '<p class="doux petit">' + esc(a.note || "") + "</p>";
+      h += "</div>";
+    });
+    return h + '<p class="petit doux">' + esc(S.arcNote) + "</p>";
+  }
+  function pageGrilles() {
+    return '<p class="doux petit">Touchez une grille pour l\'ouvrir. Vous pouvez cocher les items pour vous entraîner à deux (score sur 15).</p>' +
+      E.map(function (g) {
+        return '<a class="carte" style="display:block;text-decoration:none;color:inherit" href="#ecos/' + g.id + '"><div class="ligne-flex" style="justify-content:space-between"><b>' + esc(g.titre) + "</b>" +
+          (g.origine === "drive" ? '<span class="pastille orange">Drive du service</span>' : '<span class="pastille vert">Nouvelle grille</span>') + '</div><div class="petit doux">' + esc(g.item) + "</div></a>";
+      }).join("") +
+      '<details class="bloc"><summary>📂 Liste des ECOS du service (classeur, bureau des CCA)</summary><div><ul>' + (window.ECOS_LISTE_SERVICE || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div></details>";
+  }
+  function pageEcos(id) {
+    var g = E.filter(function (x) { return x.id === id; })[0];
+    if (!g) return '<p>Grille introuvable. <a href="#arc/grilles">Retour</a></p>';
+    var coches = LS.get("ecos-" + id, {});
+    var items = g.cibles.map(function (t, i) { return ["c" + i, "Objectif ciblé", t]; })
+      .concat((window.ECOS_GENERAUX || []).map(function (t, i) { return ["g" + i, t[0], t[1]]; }));
+    var total = items.filter(function (it) { return coches[it[0]]; }).length;
+    function li(a) { return "<ul>" + a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; }
+    return '<div class="carte"><h2>' + esc(g.titre) + '</h2><span class="pastille ' + (g.origine === "drive" ? "orange" : "vert") + '">' + (g.origine === "drive" ? "Drive du service" : "Nouvelle grille") + '</span> <span class="petit doux">' + esc(g.auteurs) + "</span>" +
+      '<table class="garde" style="margin-top:10px">' +
+      "<tr><th>Domaine(s)</th><td>" + g.domaines.map(esc).join("<br>") + "</td></tr>" +
+      "<tr><th>Situation de départ</th><td>" + esc(g.sdd) + "</td></tr>" +
+      "<tr><th>Objectif de connaissance</th><td>" + esc(g.item) + "</td></tr>" +
+      "<tr><th>Attendu d'apprentissage</th><td>" + esc(g.attendu) + "</td></tr>" +
+      "<tr><th>Contexte</th><td>" + esc(g.contexte) + "</td></tr></table></div>" +
+      '<details class="bloc" open><summary>🧑‍🎓 Vignette candidat</summary><div><p>' + esc(g.candidat.situation) + "</p><b>Vous devez :</b>" + li(g.candidat.doit) + "<b>Vous ne devez pas :</b>" + li(g.candidat.doitPas) + "</div></details>" +
+      '<details class="bloc"><summary>🎭 Vignette patient standardisé</summary><div><table class="garde">' +
+      "<tr><th>Identité / contexte</th><td>" + esc(g.patient.identite) + "</td></tr>" +
+      "<tr><th>Antécédents</th><td>" + esc(g.patient.antecedents) + "</td></tr>" +
+      "<tr><th>Motif de venue</th><td>" + esc(g.patient.motif) + "</td></tr>" +
+      "<tr><th>Si demandé spécifiquement</th><td>" + li(g.patient.siDemande) + "</td></tr>" +
+      "<tr><th>État d'esprit</th><td>" + esc(g.patient.etat) + "</td></tr>" +
+      "<tr><th>Questions à poser</th><td>" + li(g.patient.questions) + "</td></tr></table></div></details>" +
+      '<details class="bloc" open><summary>✅ Grille d\'évaluation (0 = non observé, 1 = observé)</summary><div>' +
+      '<div class="etiquette-slots">Objectifs ciblés (/' + g.cibles.length + ")</div>" +
+      items.map(function (it, i) {
+        return (i === g.cibles.length ? '<div class="etiquette-slots">Objectifs généraux (/5)</div>' : "") +
+          '<div class="grille-item"><button class="coche' + (coches[it[0]] ? " ok" : "") + '" data-ecos="' + id + '" data-it="' + it[0] + '">' + (coches[it[0]] ? "✓" : "") + '</button><div class="txt"><small>' + esc(it[1]) + "</small>" + esc(it[2]) + "</div></div>";
+      }).join("") +
+      '<div class="total"><span>Total</span><b>' + total + " / " + items.length + '</b></div><div class="ligne-flex" style="margin-top:10px"><button class="btn discret" data-ecos-raz="' + id + '">Remettre à zéro</button><button class="btn discret" data-act="imprimer">Imprimer</button></div></div></details>' +
+      '<p class="petit doux">Source : ' + esc(window.REF_COLLEGE || "") + ". Format : guide de rédaction d'une station d'ECOS, Médecine Sorbonne Université.</p>";
+  }
+
+  /* ---------------- évaluations ---------------- */
+  function pageEvaluations() {
+    var h = '<p class="doux petit">2 externes maximum par jour. Inscrivez votre prénom sur une seule date par type d\'évaluation. Les médecins évaluateurs sont indiqués par Marie.</p>';
+    S.evaluations.forEach(function (ev) {
+      h += '<h2 style="margin-top:16px">' + esc(ev.titre) + '</h2><p class="doux petit" style="margin-top:-4px">' + esc(ev.sousTitre) + "</p>";
+      ev.jours.forEach(function (j) {
+        h += '<div class="carte"><b>' + esc(dateLongue(j)) + "</b>" +
+          '<div class="etiquette-slots">Externes</div><div class="slots">' + slot(ev.id + "|" + j + "|1") + slot(ev.id + "|" + j + "|2") + "</div>" +
+          '<div class="etiquette-slots">Médecins évaluateurs</div><div class="slots">' + slot("med|" + ev.id + "|" + j + "|1", { med: true }) + slot("med|" + ev.id + "|" + j + "|2", { med: true }) + "</div></div>";
+      });
+    });
+    return h;
+  }
+
+  /* ---------------- mur ---------------- */
+  function pageMur() {
+    return '<form id="f-mur" class="carte"><textarea class="champ" id="t-mur" maxlength="1000" placeholder="Votre message pour tout le groupe (échange de garde, question, info…)" required></textarea>' +
+      '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">Visible par tous · pas de données patient</span><button class="btn">Publier</button></div></form>' +
+      (etat.mur.length ? "" : '<p class="doux" style="text-align:center">Aucun message pour l\'instant.</p>') +
+      etat.mur.map(function (m) {
+        var peut = estMarie() || norm(m.prenom) === norm(moi);
+        return '<div class="msg' + (norm(m.prenom) === "marie" ? " marie" : "") + '"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + "</span>" +
+          (peut ? '<button class="lien-suppr" data-suppr="' + esc(m.id) + '">Supprimer</button>' : "") + '</div><div class="corps">' + esc(m.texte) + "</div></div>";
+      }).join("");
+  }
+
+  /* ---------------- message à Marie ---------------- */
+  var prives = null;
+  function pageMarie() {
+    if (estMarie()) {
+      if (prives === null) { envoyer({ action: "lirePrives", code: codeMarie }).then(function (r) { prives = (r && r.messages) || []; rendre(); }); return '<p class="doux">Chargement des messages…</p>'; }
+      return '<div class="info">Messages privés reçus des externes (vous les recevez aussi par mail sur la Gmail propriétaire de la Google Sheet).</div>' +
+        '<button class="btn sec" data-act="recharger-prives" style="margin-bottom:10px">↻ Actualiser</button>' +
+        (prives.length ? prives.map(function (m) { return '<div class="msg"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + '</span></div><div class="corps">' + esc(m.texte) + "</div></div>"; }).join("") : '<p class="doux">Aucun message.</p>');
+    }
+    return '<div class="carte" style="display:flex;gap:12px;align-items:center"><img src="assets/img/nouveau-ne-examen.jpg" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover"><div><b>Marie Parizot</b><br><span class="petit doux">CCA — équipe mobile d\'infectiologie pédiatrique et pédiatrie générale</span></div></div>' +
+      '<form id="f-marie" class="carte"><p class="petit doux">Seule Marie lira ce message (absence, question, difficulté…). N\'y mettez aucune donnée patient identifiante.</p>' +
+      '<textarea class="champ" id="t-marie" maxlength="3000" placeholder="Votre message pour Marie" required></textarea>' +
+      '<button class="btn plein" style="margin-top:10px">Envoyer à Marie</button></form>';
+  }
+
+  /* ---------------- quiz ---------------- */
+  var quiz = { type: "Tous", theme: "Tous", idx: 0, liste: [], rep: null, valide: false, etape: 0, scores: LS.get("scores", {}) };
+  function filtrerQuiz() {
+    quiz.liste = Q.filter(function (q) { return (quiz.type === "Tous" || q.type === quiz.type) && (quiz.theme === "Tous" || q.theme === quiz.theme); });
+    quiz.idx = 0; nouvelleQuestion();
+  }
+  function nouvelleQuestion() { quiz.rep = null; quiz.valide = false; quiz.etape = 0; quiz.kfp = []; }
+  function noteQRM(choisis, justes, n) {
+    var disc = 0;
+    for (var i = 0; i < n; i++) if ((choisis.indexOf(i) >= 0) !== (justes.indexOf(i) >= 0)) disc++;
+    return disc === 0 ? 1 : disc === 1 ? 0.5 : disc === 2 ? 0.2 : 0;
+  }
+  function noteQROC(txt, accepte) { var t = norm(txt); return t && accepte.some(function (a) { var n = norm(a); return t === n || t.indexOf(n) >= 0; }) ? 1 : 0; }
+  function noter(q, rep) {
+    if (q.type === "QROC") return noteQROC(rep, q.accepte);
+    if (q.type === "QRU") return rep && rep[0] === q.reponses[0] ? 1 : 0;
+    return noteQRM(rep || [], q.reponses, q.propositions.length);
+  }
+  function srcHtml(s) {
+    if (!s) return "";
+    return '<div class="source">📖 ' + esc(window.REF_COLLEGE) + " — <b>Item " + s.item + "</b> : " + esc(s.intitule) + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
+  }
+  function blocQuestion(q, rep, valide, prefixe) {
+    var h = "";
+    if (q.type === "QROC") {
+      h += '<input class="champ" data-qroc="' + prefixe + '" placeholder="Votre réponse" value="' + esc(rep || "") + '"' + (valide ? " disabled" : "") + ">";
+      if (valide) h += '<div class="correction"><span class="score">' + (noteQROC(rep, q.accepte) ? "✅ Juste" : "❌ Réponse attendue") + "</span> : " + esc(q.reponseAffichee) + "<p>" + esc(q.explication) + "</p></div>";
+      return h;
+    }
+    var choisis = rep || [];
+    h += q.propositions.map(function (p, i) {
+      var c = "prop";
+      if (valide) { var j = q.reponses.indexOf(i) >= 0, ch = choisis.indexOf(i) >= 0; c += j && ch ? " juste" : ch ? " faux" : j ? " oubli" : ""; }
+      else if (choisis.indexOf(i) >= 0) c += " choisi";
+      return '<button class="' + c + '" data-prop="' + prefixe + "|" + i + '"' + (valide ? " disabled" : "") + '><span class="lettre">' + "ABCDEFGH"[i] + "</span><span>" + esc(p) + "</span></button>";
+    }).join("");
+    if (valide) {
+      var n = q.type === "QRU" ? (choisis[0] === q.reponses[0] ? 1 : 0) : noteQRM(choisis, q.reponses, q.propositions.length);
+      h += '<div class="correction"><span class="score">' + (n === 1 ? "✅ " : n > 0 ? "🟠 " : "❌ ") + "Note : " + String(n).replace(".", ",") + " / 1</span> — réponse" + (q.reponses.length > 1 ? "s" : "") + " : " + q.reponses.map(function (i) { return "ABCDEFGH"[i]; }).join(", ") + "<p>" + esc(q.explication) + "</p></div>";
+    }
+    return h;
+  }
+  function pageQuiz() {
+    if (!quiz.liste.length && quiz.type === "Tous" && quiz.theme === "Tous") filtrerQuiz();
+    var themes = ["Tous"].concat(Q.map(function (q) { return q.theme; }).filter(function (t, i, a) { return a.indexOf(t) === i; }).sort());
+    var faits = Object.keys(quiz.scores).length, somme = Object.keys(quiz.scores).reduce(function (s, k) { return s + quiz.scores[k]; }, 0);
+    var h = '<div class="filtres">' + ["Tous", "QRU", "QRM", "QROC", "KFP"].map(function (t) { return '<button class="chip' + (quiz.type === t ? " actif" : "") + '" data-qtype="' + t + '">' + t + "</button>"; }).join("") + "</div>" +
+      '<select class="champ" id="q-theme" style="margin-bottom:10px">' + themes.map(function (t) { return "<option" + (t === quiz.theme ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" +
+      '<p class="petit doux">' + Q.length + " questions · vous avez répondu à " + faits + (faits ? " (moyenne " + (Math.round(100 * somme / faits) / 10).toString().replace(".", ",") + "/10)" : "") +
+      '. QRM notées comme à l\'EDN : 0 discordance = 1 ; 1 = 0,5 ; 2 = 0,2 ; ≥ 3 = 0.</p>';
+    if (!quiz.liste.length) return h + '<p class="doux">Aucune question pour ce filtre.</p>';
+    var q = quiz.liste[quiz.idx];
+    h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">n° ' + (Q.indexOf(q) + 1) + " · " + q.type + '</span><span class="petit doux">' + (quiz.idx + 1) + " / " + quiz.liste.length + " · " + esc(q.theme) + "</span></div>";
+    if (q.type === "KFP") {
+      h += '<p style="margin-top:10px"><b>Vignette :</b> ' + esc(q.vignette) + "</p>";
+      for (var e = 0; e <= quiz.etape && e < q.etapes.length; e++) {
+        var et = q.etapes[e], st = quiz.kfp[e] || { rep: null, valide: false };
+        h += '<div class="etape"><b>Question ' + (e + 1) + " (" + et.type + ") :</b> " + esc(et.question) + blocQuestion(et, st.rep, st.valide, "k" + e) +
+          (!st.valide ? '<button class="btn" style="margin-top:8px" data-valider="k' + e + '">Valider</button>' : "") + "</div>";
+      }
+      var fini = quiz.kfp[q.etapes.length - 1] && quiz.kfp[q.etapes.length - 1].valide;
+      if (quiz.kfp[quiz.etape] && quiz.kfp[quiz.etape].valide && !fini) h += '<button class="btn sec" data-act="kfp-suite">Question suivante du cas →</button>';
+      if (fini) {
+        var tot = q.etapes.reduce(function (s, et2, i) { return s + noter(et2, quiz.kfp[i].rep); }, 0);
+        h += '<div class="correction"><span class="score">Score du KFP : ' + String(Math.round(tot * 10) / 10).replace(".", ",") + " / " + q.etapes.length + "</span></div>" + srcHtml(q.source);
+      }
+    } else {
+      h += '<p style="margin-top:10px">' + esc(q.enonce) + "</p>" + (q.type === "QRM" ? '<p class="petit doux">Une ou plusieurs réponses exactes.</p>' : "") +
+        blocQuestion(q, quiz.rep, quiz.valide, "q") +
+        (!quiz.valide ? '<button class="btn" style="margin-top:8px" data-valider="q">Valider</button>' : srcHtml(q.source));
+    }
+    h += '</div><div class="ligne-flex" style="justify-content:space-between"><button class="btn discret" data-act="q-prec">← Précédente</button><button class="btn discret" data-act="q-hasard">🎲 Au hasard</button><button class="btn sec" data-act="q-suiv">Suivante →</button></div>';
+    return h;
+  }
+
+  /* ---------------- crédits ---------------- */
+  function pageCredits() {
+    return '<div class="carte"><h3>À propos</h3><p>Site des externes du service de pédiatrie générale de l\'hôpital Armand Trousseau (AP-HP), stage ' + esc(S.stage.periode) + ".</p>" +
+      "<p>Contenu repris du livret d'accueil des externes. Quiz et grilles d'ECOS fondés sur le " + esc(window.REF_COLLEGE) + ".</p>" +
+      '<p class="petit doux">Ne jamais écrire de nom, de date de naissance ou de numéro de dossier patient sur ce site.</p></div>' +
+      '<div class="carte"><h3>Crédits photos</h3><ul>' + S.credits.map(function (c) { return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.texte) + "</a></li>"; }).join("") + "</ul></div>" +
+      '<button class="btn danger plein" data-act="deconnexion">Changer de prénom / se déconnecter</button>';
+  }
+
+  /* ---------------- événements ---------------- */
+  app.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button,[data-go]"); if (!b) return;
+    var ds = b.dataset;
+    if (ds.go) { location.hash = ds.go; return; }
+    if (ds.act === "retour") { var r = route(); location.hash = r.page === "ecos" ? "#arc/grilles" : "#"; return; }
+    if (ds.act === "moi") { location.hash = "#credits"; return; }
+    if (ds.act === "deconnexion") { if (confirm("Se déconnecter de ce téléphone ?")) { moi = ""; codeMarie = ""; LS.del("prenom"); LS.del("code"); prives = null; location.hash = ""; rendre(); } return; }
+    if (ds.act === "imprimer") { window.print(); return; }
+    if (ds.act === "recharger-prives") { prives = null; rendre(); return; }
+
+    if (ds.slot) {
+      var cle = ds.slot, v = etat.cases[cle], nom = v ? v.v : "";
+      if (ds.med) {
+        if (!estMarie()) return;
+        var m = prompt("Médecin évaluateur (laisser vide pour effacer) :", nom); if (m === null) return;
+        poser(cle, m.trim()); return;
+      }
+      if (estMarie()) {
+        var p = prompt("Prénom de l'externe (laisser vide pour libérer la place) :", nom); if (p === null) return;
+        poser(cle, joli(p)); return;
+      }
+      if (!nom) { poser(cle, moi).then(function (r) { if (r.ok) toast("Inscription enregistrée ✓"); }); return; }
+      if (norm(nom) === norm(moi)) { if (confirm("Libérer cette place ?")) poser(cle, ""); return; }
+      return;
+    }
+    if (ds.consult) {
+      var k = cleConsult(moi, ds.consult);
+      if (etat.cases[k]) { if (confirm("Décocher cette consultation ?")) poser(k, ""); }
+      else poser(k, aujourdhui());
+      return;
+    }
+    if (ds.suppr) { if (confirm("Supprimer ce message ?")) envoyer({ action: "murSuppr", id: ds.suppr, prenom: moi, code: codeMarie }).then(rendre); return; }
+    if (ds.ecos) { var c = LS.get("ecos-" + ds.ecos, {}); c[ds.it] = !c[ds.it]; LS.set("ecos-" + ds.ecos, c); rendre(); return; }
+    if (ds.ecosRaz) { LS.del("ecos-" + ds.ecosRaz); rendre(); return; }
+
+    /* quiz */
+    if (ds.qtype) { quiz.type = ds.qtype; filtrerQuiz(); rendre(); return; }
+    if (ds.prop) {
+      var parts = ds.prop.split("|"), i = +parts[1], q = quiz.liste[quiz.idx];
+      var cible = parts[0] === "q" ? q : q.etapes[+parts[0].slice(1)];
+      var cur = parts[0] === "q" ? (quiz.rep || []) : ((quiz.kfp[+parts[0].slice(1)] || {}).rep || []);
+      cur = cible.type === "QRU" ? [i] : (cur.indexOf(i) >= 0 ? cur.filter(function (x) { return x !== i; }) : cur.concat([i]));
+      if (parts[0] === "q") quiz.rep = cur; else quiz.kfp[+parts[0].slice(1)] = { rep: cur, valide: false };
+      rendre(); return;
+    }
+    if (ds.valider) {
+      var qq = quiz.liste[quiz.idx];
+      if (ds.valider === "q") {
+        if (qq.type === "QROC") quiz.rep = (app.querySelector('[data-qroc="q"]') || {}).value || "";
+        if (!quiz.rep || (Array.isArray(quiz.rep) && !quiz.rep.length) || quiz.rep === "") { toast("Choisissez une réponse"); return; }
+        quiz.valide = true; quiz.scores[qq.id] = noter(qq, quiz.rep); LS.set("scores", quiz.scores);
+      } else {
+        var e = +ds.valider.slice(1), et = qq.etapes[e], st = quiz.kfp[e] || { rep: null };
+        if (et.type === "QROC") st.rep = (app.querySelector('[data-qroc="k' + e + '"]') || {}).value || "";
+        if (!st.rep || (Array.isArray(st.rep) && !st.rep.length)) { toast("Choisissez une réponse"); return; }
+        st.valide = true; quiz.kfp[e] = st;
+        if (e === qq.etapes.length - 1) {
+          var tot = qq.etapes.reduce(function (s, x, j) { return s + noter(x, quiz.kfp[j].rep); }, 0);
+          quiz.scores[qq.id] = tot / qq.etapes.length; LS.set("scores", quiz.scores);
+        }
+      }
+      rendre(); return;
+    }
+    if (ds.act === "kfp-suite") { quiz.etape++; rendre(); return; }
+    if (ds.act === "q-suiv") { quiz.idx = (quiz.idx + 1) % quiz.liste.length; nouvelleQuestion(); rendre(); return; }
+    if (ds.act === "q-prec") { quiz.idx = (quiz.idx - 1 + quiz.liste.length) % quiz.liste.length; nouvelleQuestion(); rendre(); return; }
+    if (ds.act === "q-hasard") { quiz.idx = Math.floor(Math.random() * quiz.liste.length); nouvelleQuestion(); rendre(); return; }
+  });
+
+  app.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.id === "q-theme") { quiz.theme = t.value; filtrerQuiz(); rendre(); }
+    if (t.dataset.consultDate) poser(cleConsult(moi, t.dataset.consultDate), t.value || (etat.cases[cleConsult(moi, t.dataset.consultDate)] ? "✓" : ""));
+  });
+  app.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (t.dataset.qroc) { if (t.dataset.qroc === "q") quiz.rep = t.value; else { var e = +t.dataset.qroc.slice(1); quiz.kfp[e] = { rep: t.value, valide: false }; } }
+  });
+  app.addEventListener("submit", function (ev) {
+    var f = ev.target;
+    if (f.id === "f-mur") {
+      ev.preventDefault(); var t = document.getElementById("t-mur").value.trim(); if (!t) return;
+      envoyer({ action: "mur", prenom: moi, texte: t }).then(function (r) { if (r.ok) rendre(); });
+    }
+    if (f.id === "f-marie") {
+      ev.preventDefault(); var m = document.getElementById("t-marie").value.trim(); if (!m) return;
+      f.querySelector("button").disabled = true;
+      envoyer({ action: "prive", prenom: moi, texte: m }).then(function (r) {
+        if (r.ok) { f.innerHTML = '<p>✅ Message envoyé à Marie. Merci !</p><button type="button" class="btn sec" data-go="#marie">Écrire un autre message</button>'; }
+        else f.querySelector("button").disabled = false;
+      });
+    }
+  });
+
+  /* ---------------- tirer pour rafraîchir ---------------- */
+  (function () {
+    var y0 = null, ind = document.getElementById("ptr"), actif = false;
+    window.addEventListener("touchstart", function (e) { y0 = window.scrollY <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+    window.addEventListener("touchmove", function (e) {
+      if (y0 === null) return;
+      actif = e.touches[0].clientY - y0 > 80; ind.classList.toggle("visible", actif);
+    }, { passive: true });
+    window.addEventListener("touchend", function () {
+      if (actif) { prives = null; ind.classList.add("tourne"); charger().then(function () { rendre(); setTimeout(function () { ind.classList.remove("visible", "tourne"); }, 300); }); }
+      else ind.classList.remove("visible");
+      y0 = null; actif = false;
+    });
+  })();
+
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && moi) charger().then(rendre); });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+
+  rendre();
+  if (moi) charger().then(rendre);
+})();
