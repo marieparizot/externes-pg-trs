@@ -185,7 +185,7 @@
   function lienExternes() { return location.origin + location.pathname + "?cle=" + encodeURIComponent(window.CLE_SITE || ""); }
   function pageAccueil() {
     var pc = prochainCours();
-    return '<div class="hero hero-dessin"><img src="assets/img/accueil-medecin-bebe.svg" alt="Un médecin ausculte un bébé">' +
+    return '<div class="hero hero-dessin hero-photo"><img src="assets/img/hopital-trousseau.jpg" alt="Hôpital Armand Trousseau">' +
       '<div class="txt"><h1>Bonjour ' + esc(moi) + " !</h1><p>Tu es en stage de pédiatrie générale à l'hôpital Trousseau " + esc(S.stage.periode) + ".</p></div></div>" +
       (estMarie() && window.CLE_SITE ? '<div class="carte"><b>🔗 Lien à envoyer aux externes</b>' +
         '<p class="petit doux" style="margin:4px 0 8px">Visible seulement par vous. Sans ce lien, le site reste fermé.</p>' +
@@ -943,17 +943,28 @@
       actif = e.touches[0].clientY - y0 > 80; ind.classList.toggle("visible", actif);
     }, { passive: true });
     window.addEventListener("touchend", function () {
-      if (actif) { prives = null; ind.classList.add("tourne"); charger().then(function () { rendre(); setTimeout(function () { ind.classList.remove("visible", "tourne"); }, 300); }); }
+      if (actif) { prives = null; ind.classList.add("tourne"); verifierVersion(); charger().then(function () { rendre(); setTimeout(function () { ind.classList.remove("visible", "tourne"); }, 300); }); }
       else ind.classList.remove("visible");
       y0 = null; actif = false;
     });
   })();
 
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && moi) charger().then(rendre); });
+  /* Mise à jour du site : si une nouvelle version est en ligne, on recharge la page toute seule. */
+  function verifierVersion() {
+    var sc = document.querySelector('script[src*="config.js"]');
+    var ici = sc && (sc.getAttribute("src").match(/v=(\d+)/) || [])[1];
+    if (!ici) return;
+    fetch("index.html?_=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
+      var enLigne = (t.match(/config\.js\?v=(\d+)/) || [])[1];
+      if (enLigne && enLigne !== ici) location.reload();
+    }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { verifierVersion(); if (moi) charger().then(rendre); } });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 
   construireQuiz();
   construireEcos();
   rendre();
   if (moi) charger().then(rendre);
+  verifierVersion();
 })();

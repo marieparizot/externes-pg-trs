@@ -49,6 +49,7 @@ main{max-width:860px;margin:0 auto;padding:14px 14px calc(30px + var(--bas))}
 .hero-dessin{background:var(--carte)}
 .hero-dessin img{height:auto;aspect-ratio:800/440;display:block}
 .hero-dessin .txt{position:static;color:var(--texte);padding:12px 16px 14px}
+.hero-photo img{aspect-ratio:1100/685;object-fit:cover}
 .hero-dessin h1{color:var(--accent-fonce)}
 .hero-dessin p{color:var(--doux);opacity:1}
 .tuiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
