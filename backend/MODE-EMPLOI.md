@@ -32,6 +32,7 @@ La Google Sheet **« Site des externes - données »** a déjà été créée da
 - **Quiz** : les questions que vous avez modifiées, ajoutées ou supprimées depuis le site
   (bouton ✏️ dans le quiz, connectée en « Marie »). Une ligne vide dans la colonne « question » = question supprimée.
   Effacer une ligne entière = revenir à la version d'origine de la question.
+- **ECOS** : pareil pour les grilles d'ECOS (bouton ✏️ en haut de chaque grille).
 
 Vous pouvez corriger ou effacer une ligne directement dans la feuille si besoin.
 

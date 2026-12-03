@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var S = window.SITE, BASE = window.QUIZ || [], Q = [], NUM = {}, QSUPPR = [], QMODIF = {}, E = window.ECOS || [];
+  var S = window.SITE, BASE = window.QUIZ || [], Q = [], NUM = {}, QSUPPR = [], QMODIF = {}, BASE_E = window.ECOS || [], E = BASE_E.slice(), ESUPPR = [], EMODIF = {};
   var API = (window.CONFIG && window.CONFIG.API_URL) || "";
   var DEMO = !API;
   var LS = {
@@ -43,6 +43,7 @@
     if (r && r.cases) etat.cases = r.cases;
     if (r && r.mur) etat.mur = r.mur;
     if (r && r.quiz) { etat.quiz = r.quiz; construireQuiz(); }
+    if (r && r.ecos) { etat.ecos = r.ecos; construireEcos(); }
     LS.set("cache", etat);
   }
   function charger() {
@@ -66,7 +67,7 @@
   var demo = {
     lire: function () { return LS.get("demo", { cases: {}, mur: [], prives: [] }); },
     ecrire: function (x) { LS.set("demo", x); },
-    etat: function () { var x = this.lire(); return { ok: true, cases: x.cases, mur: x.mur.slice().sort(function (a, b) { return b.ts - a.ts; }), quiz: x.quiz || {} }; },
+    etat: function () { var x = this.lire(); return { ok: true, cases: x.cases, mur: x.mur.slice().sort(function (a, b) { return b.ts - a.ts; }), quiz: x.quiz || {}, ecos: x.ecos || {} }; },
     post: function (c) {
       var x = this.lire(), admin = !!c.code, prenom = String(c.prenom || "").trim();
       if (c.action === "verifierCode") return { ok: String(c.code || "").length >= 6 };
@@ -85,10 +86,10 @@
         x.mur = x.mur.filter(function (m) { return !(m.id === c.id && (admin || norm(m.prenom) === norm(prenom))); });
       } else if (c.action === "prive") {
         x.prives.push({ prenom: prenom, texte: c.texte, ts: Date.now() }); this.ecrire(x); return { ok: true };
-      } else if (c.action === "quizSet") {
-        x.quiz = x.quiz || {};
-        if (c.retablir) delete x.quiz[c.id];
-        else x.quiz[c.id] = { q: c.supprimer ? null : Object.assign({}, c.question, { id: c.id }), cree: (x.quiz[c.id] || {}).cree || Date.now() };
+      } else if (c.action === "quizSet" || c.action === "ecosSet") {
+        var col = c.action === "quizSet" ? "quiz" : "ecos"; x[col] = x[col] || {};
+        if (c.retablir) delete x[col][c.id];
+        else x[col][c.id] = { q: c.supprimer ? null : Object.assign({}, c.question, { id: c.id }), cree: (x[col][c.id] || {}).cree || Date.now() };
       } else if (c.action === "lirePrives") {
         return { ok: true, messages: x.prives.slice().sort(function (a, b) { return b.ts - a.ts; }) };
       }
@@ -104,6 +105,7 @@
     consultations:   { titre: "Consultations", rendu: pageConsultations },
     arc:             { titre: "ARC / ECOS", rendu: pageArc },
     ecos:            { titre: "Grille d'ECOS", rendu: pageEcos },
+    ecosedit:        { titre: "Modifier une grille", rendu: pageEcosEdit },
     quiz:            { titre: "Quiz de pédiatrie", rendu: pageQuiz },
     quizedit:        { titre: "Modifier une question", rendu: pageQuizEdit },
     evaluations:     { titre: "Évaluations mi / fin de stage", rendu: pageEvaluations },
@@ -291,11 +293,17 @@
     return h + '<p class="petit doux">' + esc(S.arcNote) + "</p>";
   }
   function pageGrilles() {
+    var admin = estMarie();
     return '<p class="doux petit">Touchez une grille pour l\'ouvrir. Vous pouvez cocher les items pour vous entraîner à deux (score sur 15).</p>' +
+      (admin ? '<div class="ligne-flex" style="margin-bottom:10px"><button class="btn sec" data-act="e-nouvelle">＋ Nouvelle grille</button></div>' : "") +
       E.map(function (g) {
         return '<a class="carte" style="display:block;text-decoration:none;color:inherit" href="#ecos/' + g.id + '"><div class="ligne-flex" style="justify-content:space-between"><b>' + esc(g.titre) + "</b>" +
-          (g.origine === "drive" ? '<span class="pastille orange">Drive du service</span>' : '<span class="pastille vert">Nouvelle grille</span>') + '</div><div class="petit doux">' + esc(g.item) + "</div></a>";
+          (g.origine === "drive" ? '<span class="pastille orange">Drive du service</span>' : '<span class="pastille vert">Nouvelle grille</span>') + '</div><div class="petit doux">' + esc(g.item) + "</div>" +
+          (admin && EMODIF[g.id] ? '<div class="petit doux">✏️ Grille ' + EMODIF[g.id] + " sur le site</div>" : "") + "</a>";
       }).join("") +
+      (admin && ESUPPR.length ? '<details class="bloc"><summary>🗑 Grilles supprimées (' + ESUPPR.length + ")</summary><div>" + ESUPPR.map(function (g) {
+        return '<div class="ligne-flex" style="justify-content:space-between;margin:6px 0"><span class="petit">' + esc(g.titre) + '</span><button class="btn discret" data-eretablir="' + esc(g.id) + '">Rétablir</button></div>';
+      }).join("") + "</div></details>" : "") +
       '<details class="bloc"><summary>📂 Liste des ECOS du service (classeur, bureau des CCA)</summary><div><ul>' + (window.ECOS_LISTE_SERVICE || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div></details>";
   }
   function pageEcos(id) {
@@ -306,9 +314,10 @@
       .concat((window.ECOS_GENERAUX || []).map(function (t, i) { return ["g" + i, t[0], t[1]]; }));
     var total = items.filter(function (it) { return coches[it[0]]; }).length;
     function li(a) { return "<ul>" + a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; }
-    return '<div class="carte"><h2>' + esc(g.titre) + '</h2><span class="pastille ' + (g.origine === "drive" ? "orange" : "vert") + '">' + (g.origine === "drive" ? "Drive du service" : "Nouvelle grille") + '</span> <span class="petit doux">' + esc(g.auteurs) + "</span>" +
+    return (estMarie() ? '<div class="ligne-flex" style="justify-content:space-between;margin-bottom:10px"><span class="petit doux">' + (EMODIF[g.id] ? "✏️ Grille " + EMODIF[g.id] + " sur le site" : "") + '</span><button class="btn discret" data-emodif="' + esc(g.id) + '">✏️ Modifier la grille</button></div>' : "") +
+      '<div class="carte"><h2>' + esc(g.titre) + '</h2><span class="pastille ' + (g.origine === "drive" ? "orange" : "vert") + '">' + (g.origine === "drive" ? "Drive du service" : "Nouvelle grille") + '</span> <span class="petit doux">' + esc(g.auteurs) + "</span>" +
       '<table class="garde" style="margin-top:10px">' +
-      "<tr><th>Domaine(s)</th><td>" + g.domaines.map(esc).join("<br>") + "</td></tr>" +
+      "<tr><th>Domaine(s)</th><td>" + (g.domaines || []).map(esc).join("<br>") + "</td></tr>" +
       "<tr><th>Situation de départ</th><td>" + esc(g.sdd) + "</td></tr>" +
       "<tr><th>Objectif de connaissance</th><td>" + esc(g.item) + "</td></tr>" +
       "<tr><th>Attendu d'apprentissage</th><td>" + esc(g.attendu) + "</td></tr>" +
@@ -660,6 +669,135 @@
     rendre();
   }
 
+  /* ---------------- grilles d'ECOS en ligne (Marie) ---------------- */
+  function construireEcos() {
+    var en = etat.ecos || {}, ids = {}, tous = [];
+    BASE_E.forEach(function (g) { ids[g.id] = 1; var o = en[g.id]; tous.push({ id: g.id, g: o ? o.q : g, modif: !!o, base: true, orig: g }); });
+    Object.keys(en).filter(function (id) { return !ids[id]; })
+      .sort(function (a, b) { return (en[a].cree || 0) - (en[b].cree || 0); })
+      .forEach(function (id) { tous.push({ id: id, g: en[id].q, modif: true, base: false }); });
+    E = []; ESUPPR = []; EMODIF = {};
+    tous.forEach(function (x) {
+      EMODIF[x.id] = x.modif ? (x.base ? "modifiée" : "ajoutée") : "";
+      if (x.g) { x.g.id = x.id; E.push(x.g); } else if (x.base) ESUPPR.push(x.orig);
+    });
+  }
+  var editionE = null;   // { id, g : brouillon, base, nouveau }
+  function grilleVide() {
+    return { titre: "", origine: "cree", auteurs: "", domaines: [], sdd: "", item: "", attendu: "", contexte: "",
+      candidat: { situation: "", doit: [], doitPas: [] }, documents: [],
+      patient: { identite: "", antecedents: "", motif: "", siDemande: [], etat: "", questions: [] }, cibles: [] };
+  }
+  function nouvelleEditionE(id) {
+    if (id === "nouveau") {
+      var gv = grilleVide(); gv.cibles = ["", "", "", "", "", "", "", "", "", ""];
+      return { id: "e-" + Date.now().toString(36), g: gv, base: false, nouveau: true };
+    }
+    var x = E.filter(function (y) { return y.id === id; })[0];
+    if (!x) return null;
+    var g = Object.assign(grilleVide(), copie(x));
+    if (!g.cibles.length) g.cibles = [""];
+    g.candidat = Object.assign(grilleVide().candidat, g.candidat); g.patient = Object.assign(grilleVide().patient, g.patient);
+    return { id: id, g: g, base: BASE_E.some(function (b) { return b.id === id; }) };
+  }
+  function eZone(chemin, val, rows, ph) {
+    var lignes = Array.isArray(val);
+    return '<textarea class="champ ed-texte" rows="' + (rows || 3) + '" data-fe="' + chemin + '"' + (lignes ? ' data-lignes="1"' : "") + ' placeholder="' + esc(ph || "") + '">' + esc(lignes ? val.join("\n") : (val || "")) + "</textarea>";
+  }
+  function eLigne(chemin, val, ph) { return '<input class="champ" data-fe="' + chemin + '" value="' + esc(val || "") + '" placeholder="' + esc(ph || "") + '">'; }
+  var UNE_PAR_LIGNE = "(un élément par ligne)";
+  function pageEcosEdit(id) {
+    if (!estMarie()) return '<div class="carte"><p>Réservé à Marie.</p></div>';
+    if (!editionE || editionE.id !== id) editionE = nouvelleEditionE(id);
+    if (!editionE) return '<div class="carte"><p>Grille introuvable.</p><button class="btn sec" data-go="#arc/grilles">Retour aux grilles</button></div>';
+    var g = editionE.g;
+    var h = '<div class="carte"><h3>📋 Page de garde</h3>' +
+      edTitre("Titre de la station") + eLigne("titre", g.titre, "Ex. : Bronchiolite et DRP") +
+      edTitre("Origine") + '<select class="champ" data-fe="origine"><option value="cree"' + (g.origine !== "drive" ? " selected" : "") + '>Nouvelle grille</option><option value="drive"' + (g.origine === "drive" ? " selected" : "") + ">Drive du service</option></select>" +
+      edTitre("Auteur(s)") + eLigne("auteurs", g.auteurs, "Ex. : Dr …, 12/2026") +
+      edTitre("Domaine(s)", UNE_PAR_LIGNE) + eZone("domaines", g.domaines, 2, "Éducation et prévention (majeur)") +
+      edTitre("Situation de départ") + eZone("sdd", g.sdd, 2) +
+      edTitre("Objectif de connaissance", "(item R2C)") + eZone("item", g.item, 2, "Item … — …") +
+      edTitre("Attendu d'apprentissage") + eZone("attendu", g.attendu, 2) +
+      edTitre("Contexte", "(sans nom réel de patient)") + eZone("contexte", g.contexte, 3) + "</div>" +
+      '<div class="carte"><h3>🧑‍🎓 Vignette candidat</h3>' +
+      edTitre("Situation") + eZone("candidat.situation", g.candidat.situation, 4) +
+      edTitre("Vous devez", UNE_PAR_LIGNE) + eZone("candidat.doit", g.candidat.doit, 3) +
+      edTitre("Vous ne devez pas", UNE_PAR_LIGNE) + eZone("candidat.doitPas", g.candidat.doitPas, 2) + "</div>" +
+      '<div class="carte"><h3>📄 Documents remis par l\'évaluateur</h3>' +
+      (g.documents.length ? "" : '<p class="petit doux">Aucun document (examen clinique, résultats, photo…).</p>') +
+      g.documents.map(function (d, i) {
+        var p = "documents." + i + ".";
+        return '<div class="ed-doc"><div class="ligne-flex" style="justify-content:space-between"><b>Document ' + (i + 1) + '</b><button class="btn discret" data-ede="doc-suppr" data-i="' + i + '">Supprimer</button></div>' +
+          edTitre("Titre") + eLigne(p + "titre", d.titre, "Ex. : Résultats du bilan (à donner si demandé)") +
+          edTitre("Contenu", UNE_PAR_LIGNE) + eZone(p + "lignes", d.lignes || [], 3, "CRP 165 mg/L") +
+          (d.img ? '<img src="' + esc(d.img) + '" alt="" style="display:block;width:100%;max-width:200px;margin:10px auto 0;border-radius:12px">' : "") +
+          edTitre("Photo", "(facultatif : adresse d'une image)") + eLigne(p + "img", d.img, "https://…") +
+          edTitre("Description attendue", "(cachée, à déplier)") + eZone(p + "legende", d.legende, 2) +
+          edTitre("Crédit de la photo") + eLigne(p + "credit", d.credit, "Photo : …, Wikimedia Commons, licence …") + "</div>";
+      }).join("") +
+      '<button class="btn discret" data-ede="doc-ajout">＋ Ajouter un document</button></div>' +
+      '<div class="carte"><h3>🎭 Vignette patient standardisé</h3>' +
+      edTitre("Identité / contexte") + eZone("patient.identite", g.patient.identite, 2) +
+      edTitre("Antécédents") + eZone("patient.antecedents", g.patient.antecedents, 2) +
+      edTitre("Motif de venue") + eZone("patient.motif", g.patient.motif, 2) +
+      edTitre("Si demandé spécifiquement", UNE_PAR_LIGNE) + eZone("patient.siDemande", g.patient.siDemande, 3) +
+      edTitre("État d'esprit") + eZone("patient.etat", g.patient.etat, 2) +
+      edTitre("Questions à poser", UNE_PAR_LIGNE) + eZone("patient.questions", g.patient.questions, 2) + "</div>" +
+      '<div class="carte"><h3>✅ Grille d\'évaluation</h3>' +
+      edTitre("Objectifs ciblés", "(10 en général)") +
+      g.cibles.map(function (c, i) {
+        return '<div class="ed-prop"><span class="ed-coche"><b>' + (i + 1) + "</b></span>" + eZone("cibles." + i, c, 2, "Objectif " + (i + 1)) +
+          '<button class="ed-x" data-ede="cible-suppr" data-i="' + i + '" aria-label="Supprimer l\'objectif">×</button></div>';
+      }).join("") +
+      '<button class="btn discret" data-ede="cible-ajout">＋ Ajouter un objectif</button>' +
+      '<p class="petit doux">Les 5 objectifs généraux (communication, structure…) sont ajoutés automatiquement.</p></div>' +
+      '<button class="btn plein" data-ede="enregistrer">💾 Enregistrer</button>' +
+      '<p class="petit doux" style="text-align:center">La grille est mise à jour pour tous les externes dès l\'enregistrement.</p>' +
+      '<div class="ligne-flex" style="justify-content:space-between;margin-top:10px"><button class="btn discret" data-ede="annuler">Annuler</button>' +
+      (editionE.base && EMODIF[editionE.id] ? '<button class="btn discret" data-ede="origine">↺ Version d\'origine</button>' : "") +
+      (!editionE.nouveau ? '<button class="btn danger" data-ede="supprimer">🗑 Supprimer</button>' : "") + "</div>";
+    return h;
+  }
+  function nettoyer(v) {
+    if (Array.isArray(v)) return v.map(function (x) { return x && typeof x === "object" ? nettoyer(x) : String(x == null ? "" : x).trim(); }).filter(Boolean);
+    if (v && typeof v === "object") { Object.keys(v).forEach(function (k) { v[k] = nettoyer(v[k]); }); return v; }
+    return typeof v === "string" ? v.trim() : v;
+  }
+  function enregistrerEditionE() {
+    var g = nettoyer(copie(editionE.g));
+    g.documents = g.documents.map(function (d) { Object.keys(d).forEach(function (k) { if (!d[k] || (Array.isArray(d[k]) && !d[k].length)) delete d[k]; }); return d; })
+      .filter(function (d) { return Object.keys(d).length; });
+    if (!g.titre) { toast("Indiquez le titre de la station."); return; }
+    if (!g.cibles.length) { toast("Indiquez au moins un objectif ciblé."); return; }
+    for (var i = 0; i < g.documents.length; i++) if (!g.documents[i].titre) { toast("Document " + (i + 1) + " : indiquez un titre."); return; }
+    var id = editionE.id;
+    envoyer({ action: "ecosSet", code: codeMarie, id: id, question: g }).then(function (r) {
+      if (!r.ok) return;
+      toast("Grille enregistrée ✓"); editionE = null; location.hash = "#ecos/" + id;
+    });
+  }
+  function actionEditionE(a, ds) {
+    var g = editionE && editionE.g; if (!g) return;
+    if (a === "cible-ajout") { g.cibles.push(""); rendre(); return; }
+    if (a === "cible-suppr") { g.cibles.splice(+ds.i, 1); rendre(); return; }
+    if (a === "doc-ajout") { g.documents.push({ titre: "", lignes: [] }); rendre(); return; }
+    if (a === "doc-suppr") { if (confirm("Supprimer le document " + (+ds.i + 1) + " ?")) { g.documents.splice(+ds.i, 1); rendre(); } return; }
+    if (a === "enregistrer") { enregistrerEditionE(); return; }
+    var id = editionE.id;
+    if (a === "annuler") { editionE = null; location.hash = E.some(function (x) { return x.id === id; }) ? "#ecos/" + id : "#arc/grilles"; return; }
+    if (a === "origine") {
+      if (!confirm("Annuler toutes vos modifications de cette grille et revenir à la version d'origine ?")) return;
+      envoyer({ action: "ecosSet", code: codeMarie, id: id, retablir: true }).then(function (r) { if (r.ok) { toast("Version d'origine rétablie"); editionE = null; location.hash = "#ecos/" + id; } });
+      return;
+    }
+    if (a === "supprimer") {
+      if (!confirm("Supprimer cette grille pour tous les externes ?" + (editionE.base ? "\n(Vous pourrez la rétablir en bas de la liste des grilles.)" : ""))) return;
+      envoyer(editionE.base ? { action: "ecosSet", code: codeMarie, id: id, supprimer: true } : { action: "ecosSet", code: codeMarie, id: id, retablir: true })
+        .then(function (r) { if (r.ok) { toast("Grille supprimée"); editionE = null; location.hash = "#arc/grilles"; } });
+    }
+  }
+
   /* ---------------- crédits ---------------- */
   function pageCredits() {
     return '<div class="carte"><h3>À propos</h3><p>Site des externes du service de pédiatrie générale de l\'hôpital Armand Trousseau (AP-HP), stage ' + esc(S.stage.periode) + ".</p>" +
@@ -674,7 +812,11 @@
     var b = ev.target.closest("button,[data-go]"); if (!b) return;
     var ds = b.dataset;
     if (ds.go) { location.hash = ds.go; return; }
-    if (ds.act === "retour") { var r = route(); location.hash = r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : "#"; return; }
+    if (ds.act === "retour") { var r = route(); location.hash = r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : r.page === "ecosedit" ? (E.some(function (x) { return x.id === r.arg; }) ? "#ecos/" + r.arg : "#arc/grilles") : "#"; return; }
+    if (ds.ede) { actionEditionE(ds.ede, ds); return; }
+    if (ds.emodif) { editionE = null; location.hash = "#ecosedit/" + ds.emodif; return; }
+    if (ds.act === "e-nouvelle") { editionE = nouvelleEditionE("nouveau"); location.hash = "#ecosedit/" + editionE.id; return; }
+    if (ds.eretablir) { var ide = ds.eretablir; envoyer({ action: "ecosSet", code: codeMarie, id: ide, retablir: true }).then(function (r) { if (r.ok) { toast("Grille rétablie"); location.hash = "#ecos/" + ide; } }); return; }
     if (ds.ed) { actionEdition(ds.ed, ds); return; }
     if (ds.qmodif) { edition = null; location.hash = "#quizedit/" + ds.qmodif; return; }
     if (ds.act === "q-nouvelle") { edition = nouvelleEdition("nouveau"); location.hash = "#quizedit/" + edition.id; return; }
@@ -756,6 +898,7 @@
   app.addEventListener("change", function (ev) {
     var t = ev.target;
     if (t.id === "q-theme") { quiz.theme = t.value; filtrerQuiz(); rendre(); }
+    if (editionE && t.dataset.fe === "origine") editionE.g.origine = t.value;
     if (edition && t.dataset.edtype != null) changerType(t.dataset.edtype, t.value);
     if (edition && t.dataset.juste) {
       var pj = t.dataset.juste.split("|"), bj = lireChemin(edition.q, pj[0].replace(/\.$/, "")), ij = +pj[1];
@@ -767,6 +910,7 @@
   });
   app.addEventListener("input", function (ev) {
     var t = ev.target;
+    if (editionE && t.dataset.fe) { poserChemin(editionE.g, t.dataset.fe, t.dataset.lignes ? t.value.split("\n") : t.value); return; }
     if (edition && t.dataset.f) { poserChemin(edition.q, t.dataset.f, t.dataset.lignes ? t.value.split("\n") : t.value); return; }
     if (t.dataset.qroc) { if (t.dataset.qroc === "q") quiz.rep = t.value; else { var e = +t.dataset.qroc.slice(1); quiz.kfp[e] = { rep: t.value, valide: false }; } }
   });
@@ -805,6 +949,7 @@
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 
   construireQuiz();
+  construireEcos();
   rendre();
   if (moi) charger().then(rendre);
 })();
