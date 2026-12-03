@@ -174,10 +174,16 @@
     return S.cours.filter(function (c) { return c.date >= a && c.heure !== "Semaine" && c.heure.indexOf("Semaines") < 0; })
       .sort(function (x, y) { return x.date.localeCompare(y.date); })[0];
   }
+  function lienExternes() { return location.origin + location.pathname + "?cle=" + encodeURIComponent(window.CLE_SITE || ""); }
   function pageAccueil() {
     var pc = prochainCours();
     return '<div class="hero hero-dessin"><img src="assets/img/accueil-medecin-bebe.svg" alt="Un médecin ausculte un bébé">' +
       '<div class="txt"><h1>Bonjour ' + esc(moi) + " !</h1><p>Tu es en stage de pédiatrie générale à l'hôpital Trousseau " + esc(S.stage.periode) + ".</p></div></div>" +
+      (estMarie() && window.CLE_SITE ? '<div class="carte"><b>🔗 Lien à envoyer aux externes</b>' +
+        '<p class="petit doux" style="margin:4px 0 8px">Visible seulement par vous. Sans ce lien, le site reste fermé.</p>' +
+        '<div class="petit" style="word-break:break-all;background:var(--accent-clair);border-radius:10px;padding:8px 10px">' + esc(lienExternes()) + "</div>" +
+        '<div class="ligne-flex" style="margin-top:10px;gap:8px"><button class="btn" data-act="lien-copier">Copier</button>' +
+        (navigator.share ? '<button class="btn sec" data-act="lien-partager">Envoyer…</button>' : "") + "</div></div>" : "") +
       (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">📅 Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
       '<div class="tuiles">' + TUILES.map(function (t) {
         return '<a class="tuile" href="#' + t[0] + '"><span class="ico">' + t[1] + "</span><b>" + t[2] + "</b><small>" + t[3] + "</small></a>";
@@ -453,6 +459,16 @@
     if (ds.act === "moi") { location.hash = "#credits"; return; }
     if (ds.act === "deconnexion") { if (confirm("Se déconnecter de ce téléphone ?")) { moi = ""; codeMarie = ""; LS.del("prenom"); LS.del("code"); prives = null; location.hash = ""; rendre(); } return; }
     if (ds.act === "imprimer") { window.print(); return; }
+    if (ds.act === "lien-copier") {
+      var l = lienExternes();
+      (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { toast("Lien copié ✔"); })
+        .catch(function () { window.prompt("Copiez le lien :", l); });
+      return;
+    }
+    if (ds.act === "lien-partager") {
+      navigator.share({ title: "Site des externes PG TRS", text: "Le site des externes de pédiatrie générale (Trousseau) :", url: lienExternes() }).catch(function () {});
+      return;
+    }
     if (ds.act === "recharger-prives") { prives = null; rendre(); return; }
 
     if (ds.slot) {
