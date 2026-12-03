@@ -1,5 +1,5 @@
 /* Hors-ligne : coquille du site en cache ; le serveur Google n'est jamais mis en cache. */
-var CACHE = "externes-v4";
+var CACHE = "externes-v5";
 var FICHIERS = ["./", "index.html", "config.js", "manifest.json", "assets/style.css", "assets/app.js", "assets/icon.svg",
   "assets/acces.js", "data/contenu-chiffre.js",
   "assets/img/accueil-medecin-bebe.svg", "assets/img/bebe-auscultation-1.jpg", "assets/img/bebe-auscultation-2.jpg", "assets/img/nouveau-ne-examen.jpg", "assets/img/nourrisson-consultation.jpg"];
