@@ -139,7 +139,7 @@
   function pageConnexion() {
     app.innerHTML =
       '<div class="connexion">' +
-      '<div class="photo"><img src="assets/img/bebe-auscultation-1.jpg" alt="Médecin auscultant un nourrisson"></div>' +
+      '<div class="photo"><img src="assets/img/hopital-trousseau.jpg" alt="Hôpital Armand Trousseau"></div>' +
       "<h1>Bienvenue en pédiatrie 👋</h1>" +
       '<p class="doux">Stage des externes ' + esc(S.stage.periode) + ".<br>Identifiez-vous avec votre prénom.</p>" +
       '<div class="prenoms">' + S.stage.prenoms.map(function (p) { return '<button class="chip" data-prenom="' + esc(p) + '">' + esc(p) + "</button>"; }).join("") + "</div>" +

@@ -1,8 +1,8 @@
 /* Hors-ligne : coquille du site en cache ; le serveur Google n'est jamais mis en cache. */
-var CACHE = "externes-v10";
+var CACHE = "externes-v11";
 var FICHIERS = ["./", "index.html", "config.js", "manifest.json", "assets/style.css", "assets/app.js", "assets/icon.svg",
   "assets/acces.js", "data/contenu-chiffre.js",
-  "assets/img/accueil-medecin-bebe.svg", "assets/img/bebe-auscultation-1.jpg", "assets/img/bebe-auscultation-2.jpg", "assets/img/nouveau-ne-examen.jpg", "assets/img/nourrisson-consultation.jpg",
+  "assets/img/accueil-medecin-bebe.svg", "assets/img/hopital-trousseau.jpg", "assets/img/bebe-auscultation-1.jpg", "assets/img/bebe-auscultation-2.jpg", "assets/img/nouveau-ne-examen.jpg", "assets/img/nourrisson-consultation.jpg",
   "assets/img/otoscopie-otite-congestive.jpg", "assets/img/otoscopie-oma-purulente.jpg"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FICHIERS); })); self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
