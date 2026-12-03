@@ -182,4 +182,13 @@ details.bloc>div{padding-bottom:14px}
 .toast{position:fixed;left:50%;bottom:calc(20px + var(--bas));transform:translateX(-50%);background:#1d2939;color:#fff;padding:10px 16px;border-radius:12px;
   font-size:.9rem;z-index:50;max-width:90vw;box-shadow:var(--ombre)}
 
+.ed-lab{font-weight:650;font-size:.9rem;margin:14px 0 6px}
+textarea.champ.ed-texte{min-height:0;field-sizing:content}
+.ed-prop{display:flex;gap:8px;align-items:flex-start;margin:7px 0;padding:6px;border:1.5px solid var(--ligne);border-radius:12px}
+.ed-prop.juste{border-color:var(--vert);background:var(--vert-clair)}
+.ed-prop .champ{flex:1;min-width:0;padding:8px 10px}
+.ed-coche{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px;width:30px;flex:none}
+.ed-coche input{width:22px;height:22px;margin:0}
+.ed-x{flex:none;border:0;background:none;font-size:1.4rem;line-height:1;color:var(--doux);padding:6px;cursor:pointer}
+.ed-source{display:flex;gap:8px;margin-bottom:6px}.ed-source .champ{flex:1;min-width:0}
 @media print{.entete,.total,.btn,#ptr{display:none!important}body{background:#fff}.carte,details.bloc{box-shadow:none;border:1px solid #ddd}}

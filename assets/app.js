@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var S = window.SITE, Q = window.QUIZ || [], E = window.ECOS || [];
+  var S = window.SITE, BASE = window.QUIZ || [], Q = [], NUM = {}, QSUPPR = [], QMODIF = {}, E = window.ECOS || [];
   var API = (window.CONFIG && window.CONFIG.API_URL) || "";
   var DEMO = !API;
   var LS = {
@@ -42,6 +42,7 @@
   function enregistrer(r) {
     if (r && r.cases) etat.cases = r.cases;
     if (r && r.mur) etat.mur = r.mur;
+    if (r && r.quiz) { etat.quiz = r.quiz; construireQuiz(); }
     LS.set("cache", etat);
   }
   function charger() {
@@ -65,7 +66,7 @@
   var demo = {
     lire: function () { return LS.get("demo", { cases: {}, mur: [], prives: [] }); },
     ecrire: function (x) { LS.set("demo", x); },
-    etat: function () { var x = this.lire(); return { ok: true, cases: x.cases, mur: x.mur.slice().sort(function (a, b) { return b.ts - a.ts; }) }; },
+    etat: function () { var x = this.lire(); return { ok: true, cases: x.cases, mur: x.mur.slice().sort(function (a, b) { return b.ts - a.ts; }), quiz: x.quiz || {} }; },
     post: function (c) {
       var x = this.lire(), admin = !!c.code, prenom = String(c.prenom || "").trim();
       if (c.action === "verifierCode") return { ok: String(c.code || "").length >= 6 };
@@ -84,6 +85,10 @@
         x.mur = x.mur.filter(function (m) { return !(m.id === c.id && (admin || norm(m.prenom) === norm(prenom))); });
       } else if (c.action === "prive") {
         x.prives.push({ prenom: prenom, texte: c.texte, ts: Date.now() }); this.ecrire(x); return { ok: true };
+      } else if (c.action === "quizSet") {
+        x.quiz = x.quiz || {};
+        if (c.retablir) delete x.quiz[c.id];
+        else x.quiz[c.id] = { q: c.supprimer ? null : Object.assign({}, c.question, { id: c.id }), cree: (x.quiz[c.id] || {}).cree || Date.now() };
       } else if (c.action === "lirePrives") {
         return { ok: true, messages: x.prives.slice().sort(function (a, b) { return b.ts - a.ts; }) };
       }
@@ -100,6 +105,7 @@
     arc:             { titre: "ARC / ECOS", rendu: pageArc },
     ecos:            { titre: "Grille d'ECOS", rendu: pageEcos },
     quiz:            { titre: "Quiz de pédiatrie", rendu: pageQuiz },
+    quizedit:        { titre: "Modifier une question", rendu: pageQuizEdit },
     evaluations:     { titre: "Évaluations mi / fin de stage", rendu: pageEvaluations },
     mur:             { titre: "Messagerie de tous", rendu: pageMur },
     marie:           { titre: "Écrire à Marie", rendu: pageMarie },
@@ -372,8 +378,30 @@
 
   /* ---------------- quiz ---------------- */
   var quiz = { type: "Tous", theme: "Tous", idx: 0, liste: [], rep: null, valide: false, etape: 0, scores: LS.get("scores", {}) };
+  /* Questions du fichier data/quiz.js + questions modifiées / ajoutées / supprimées par Marie sur le site
+     (Google Sheet, onglet « Quiz »). Le numéro d'une question ne change pas quand on en supprime une autre. */
+  function construireQuiz() {
+    var en = etat.quiz || {}, tous = [], ids = {};
+    BASE.forEach(function (q) { ids[q.id] = 1; var o = en[q.id]; tous.push({ id: q.id, q: o ? o.q : q, modif: !!o, base: true }); });
+    Object.keys(en).filter(function (id) { return !ids[id]; })
+      .sort(function (a, b) { return (en[a].cree || 0) - (en[b].cree || 0); })
+      .forEach(function (id) { tous.push({ id: id, q: en[id].q, modif: true, base: false }); });
+    Q = []; NUM = {}; QSUPPR = []; QMODIF = {};
+    tous.forEach(function (x, i) {
+      NUM[x.id] = i + 1; QMODIF[x.id] = x.modif ? (x.base ? "modifiée" : "ajoutée") : "";
+      if (x.q) { x.q.id = x.id; Q.push(x.q); } else if (x.base) QSUPPR.push(BASE.filter(function (b) { return b.id === x.id; })[0]);
+    });
+    if (quiz.liste.length) {           // garder la question affichée si elle existe toujours
+      var cur = quiz.liste[quiz.idx], avant = JSON.stringify(cur);
+      quiz.liste = Q.filter(garderQuestion);
+      var j = -1; quiz.liste.forEach(function (q, k) { if (cur && q.id === cur.id) j = k; });
+      if (j >= 0) { quiz.idx = j; if (JSON.stringify(quiz.liste[j]) !== avant) nouvelleQuestion(); }
+      else { quiz.idx = Math.max(0, Math.min(quiz.idx, quiz.liste.length - 1)); nouvelleQuestion(); }
+    }
+  }
+  function garderQuestion(q) { return (quiz.type === "Tous" || q.type === quiz.type) && (quiz.theme === "Tous" || q.theme === quiz.theme); }
   function filtrerQuiz() {
-    quiz.liste = Q.filter(function (q) { return (quiz.type === "Tous" || q.type === quiz.type) && (quiz.theme === "Tous" || q.theme === quiz.theme); });
+    quiz.liste = Q.filter(garderQuestion);
     quiz.idx = 0; nouvelleQuestion();
   }
   function nouvelleQuestion() { quiz.rep = null; quiz.valide = false; quiz.etape = 0; quiz.kfp = []; }
@@ -389,8 +417,8 @@
     return noteQRM(rep || [], q.reponses, q.propositions.length);
   }
   function srcHtml(s) {
-    if (!s) return "";
-    return '<div class="source">📖 ' + esc(window.REF_COLLEGE) + " — <b>Item " + s.item + "</b> : " + esc(s.intitule) + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
+    if (!s || !(s.item || s.intitule || s.autre)) return "";
+    return '<div class="source">📖 ' + esc(window.REF_COLLEGE) + (s.item ? " — <b>Item " + esc(s.item) + "</b>" : "") + (s.intitule ? " : " + esc(s.intitule) : "") + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
   }
   function blocQuestion(q, rep, valide, prefixe) {
     var h = "";
@@ -420,9 +448,15 @@
       '<select class="champ" id="q-theme" style="margin-bottom:10px">' + themes.map(function (t) { return "<option" + (t === quiz.theme ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" +
       '<p class="petit doux">' + Q.length + " questions · vous avez répondu à " + faits + (faits ? " (moyenne " + (Math.round(100 * somme / faits) / 10).toString().replace(".", ",") + "/10)" : "") +
       '. QRM notées comme à l\'EDN : 0 discordance = 1 ; 1 = 0,5 ; 2 = 0,2 ; ≥ 3 = 0.</p>';
-    if (!quiz.liste.length) return h + '<p class="doux">Aucune question pour ce filtre.</p>';
+    var admin = estMarie();
+    if (admin) h += '<div class="ligne-flex" style="margin-bottom:10px"><button class="btn sec" data-act="q-nouvelle">＋ Nouvelle question</button></div>';
+    var fin = admin && QSUPPR.length ? '<details class="bloc"><summary>🗑 Questions supprimées (' + QSUPPR.length + ")</summary><div>" + QSUPPR.map(function (q) {
+      return '<div class="ligne-flex" style="justify-content:space-between;margin:6px 0"><span class="petit">n° ' + NUM[q.id] + " · " + esc(q.type) + " · " + esc(String(q.enonce || q.vignette || "").slice(0, 70)) + '…</span><button class="btn discret" data-qretablir="' + esc(q.id) + '">Rétablir</button></div>';
+    }).join("") + "</div></details>" : "";
+    if (!quiz.liste.length) return h + '<p class="doux">Aucune question pour ce filtre.</p>' + fin;
     var q = quiz.liste[quiz.idx];
-    h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">n° ' + (Q.indexOf(q) + 1) + " · " + q.type + '</span><span class="petit doux">' + (quiz.idx + 1) + " / " + quiz.liste.length + " · " + esc(q.theme) + "</span></div>";
+    h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">n° ' + NUM[q.id] + " · " + q.type + '</span><span class="petit doux">' + (quiz.idx + 1) + " / " + quiz.liste.length + " · " + esc(q.theme) + "</span></div>" +
+      (admin ? '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">' + (QMODIF[q.id] ? "✏️ Question " + QMODIF[q.id] + " sur le site" : "") + '</span><button class="btn discret" data-qmodif="' + esc(q.id) + '">✏️ Modifier</button></div>' : "");
     if (q.type === "KFP") {
       h += '<p style="margin-top:10px"><b>Vignette :</b> ' + esc(q.vignette) + "</p>";
       for (var e = 0; e <= quiz.etape && e < q.etapes.length; e++) {
@@ -442,7 +476,188 @@
         (!quiz.valide ? '<button class="btn" style="margin-top:8px" data-valider="q">Valider</button>' : srcHtml(q.source));
     }
     h += '</div><div class="ligne-flex" style="justify-content:space-between"><button class="btn discret" data-act="q-prec">← Précédente</button><button class="btn discret" data-act="q-hasard">🎲 Au hasard</button><button class="btn sec" data-act="q-suiv">Suivante →</button></div>';
+    return h + (fin ? '<div style="margin-top:14px">' + fin + "</div>" : "");
+  }
+
+  /* ---------------- modifier une question (Marie) ---------------- */
+  var edition = null;   // { id, q : brouillon, base : vient du fichier ? }
+  var LETTRES = "ABCDEFGH";
+  function copie(o) { return JSON.parse(JSON.stringify(o)); }
+  function poserChemin(o, chemin, v) {
+    var p = chemin.split(".");
+    for (var i = 0; i < p.length - 1; i++) { if (o[p[i]] == null) o[p[i]] = {}; o = o[p[i]]; }
+    o[p[p.length - 1]] = v;
+  }
+  function lireChemin(o, chemin) { return chemin ? chemin.split(".").reduce(function (x, k) { return x == null ? x : x[k]; }, o) : o; }
+  function preparerBloc(b, type) {      // complète les champs nécessaires quand on change de type
+    b.type = type;
+    if (type === "QROC") { if (!b.accepte) b.accepte = []; if (b.reponseAffichee == null) b.reponseAffichee = ""; }
+    else {
+      if (!b.propositions || b.propositions.length < 2) b.propositions = (b.propositions || []).concat(["", "", "", "", ""]).slice(0, 5);
+      b.reponses = (b.reponses || []).filter(function (i) { return i < b.propositions.length; });
+      if (type === "QRU") b.reponses = b.reponses.slice(0, 1);
+    }
+    if (b.explication == null) b.explication = "";
+  }
+  function nouvelleEdition(id) {
+    if (id === "nouveau") {
+      var q = { type: "QRU", theme: quiz.theme !== "Tous" ? quiz.theme : "", enonce: "", source: { item: "", intitule: "" } };
+      preparerBloc(q, "QRU");
+      return { id: "m-" + Date.now().toString(36), q: q, base: false, nouveau: true };
+    }
+    var x = Q.filter(function (y) { return y.id === id; })[0];
+    return x ? { id: id, q: copie(x), base: BASE.some(function (b) { return b.id === id; }) } : null;
+  }
+  function edZone(chemin, val, opts) {
+    opts = opts || {};
+    return '<textarea class="champ ed-texte" rows="' + (opts.rows || 3) + '" data-f="' + chemin + '"' + (opts.lignes ? ' data-lignes="1"' : "") + ' placeholder="' + esc(opts.ph || "") + '">' + esc(val) + "</textarea>";
+  }
+  function edLigne(chemin, val, ph) { return '<input class="champ" data-f="' + chemin + '" value="' + esc(val == null ? "" : val) + '" placeholder="' + esc(ph || "") + '">'; }
+  function edTitre(t, aide) { return '<div class="ed-lab">' + t + (aide ? ' <span class="doux">' + aide + "</span>" : "") + "</div>"; }
+  function edReponses(b, p) {
+    if (b.type === "QROC") {
+      return edTitre("Réponse attendue", "(affichée dans la correction)") + edLigne(p + "reponseAffichee", b.reponseAffichee, "Ex. : Virus respiratoire syncytial (VRS)") +
+        edTitre("Réponses acceptées comme justes", "(une par ligne ; majuscules et accents indifférents)") +
+        edZone(p + "accepte", (b.accepte || []).join("\n"), { lignes: true, rows: 4, ph: "vrs\nvirus respiratoire syncytial" });
+    }
+    return edTitre("Propositions", b.type === "QRU" ? "(cochez LA bonne réponse)" : "(cochez toutes les bonnes réponses)") +
+      b.propositions.map(function (t, i) {
+        var juste = b.reponses.indexOf(i) >= 0;
+        return '<div class="ed-prop' + (juste ? " juste" : "") + '"><label class="ed-coche"><input type="checkbox" data-juste="' + p + "|" + i + '"' + (juste ? " checked" : "") + "><b>" + LETTRES[i] + "</b></label>" +
+          edZone(p + "propositions." + i, t, { rows: 2, ph: "Proposition " + LETTRES[i] }) +
+          '<button class="ed-x" data-ed="prop-suppr" data-p="' + p + '" data-i="' + i + '" aria-label="Supprimer la proposition">×</button></div>';
+      }).join("") +
+      (b.propositions.length < 8 ? '<button class="btn discret" data-ed="prop-ajout" data-p="' + p + '">＋ Ajouter une proposition</button>' : "");
+  }
+  function edType(chemin, val, kfp) {
+    return '<select class="champ" data-edtype="' + chemin + '">' + (kfp ? ["QRU", "QRM", "QROC", "KFP"] : ["QRU", "QRM", "QROC"]).map(function (t) {
+      return "<option" + (t === val ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select>";
+  }
+  function pageQuizEdit(id) {
+    if (!estMarie()) return '<div class="carte"><p>Réservé à Marie.</p></div>';
+    if (!edition || edition.id !== id) edition = nouvelleEdition(id);
+    if (!edition) return '<div class="carte"><p>Question introuvable.</p><button class="btn sec" data-go="#quiz">Retour au quiz</button></div>';
+    var q = edition.q, themes = Q.map(function (x) { return x.theme; }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }).sort();
+    var h = '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">' + (edition.nouveau ? "Nouvelle question" : "n° " + NUM[edition.id]) + "</span>" +
+      (QMODIF[edition.id] ? '<span class="petit doux">' + (QMODIF[edition.id] === "modifiée" ? "déjà modifiée sur le site" : "ajoutée sur le site") + "</span>" : "") + "</div>" +
+      edTitre("Type") + edType("", q.type, true) +
+      edTitre("Thème") + '<input class="champ" list="ed-themes" data-f="theme" value="' + esc(q.theme) + '" placeholder="Ex. : Infectiologie"><datalist id="ed-themes">' + themes.map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + "</datalist>";
+    if (q.type === "KFP") {
+      h += edTitre("Vignette clinique", "(sans nom réel de patient)") + edZone("vignette", q.vignette, { rows: 5 }) + "</div>";
+      q.etapes.forEach(function (et, e) {
+        var p = "etapes." + e + ".";
+        h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><b>Question ' + (e + 1) + " du cas</b>" +
+          (q.etapes.length > 1 ? '<button class="btn discret" data-ed="etape-suppr" data-i="' + e + '">Supprimer</button>' : "") + "</div>" +
+          edTitre("Type") + edType("etapes." + e, et.type, false) +
+          edTitre("Question") + edZone(p + "question", et.question, { rows: 2 }) +
+          edReponses(et, p) +
+          edTitre("Explication", "(affichée après la réponse)") + edZone(p + "explication", et.explication, { rows: 4 }) + "</div>";
+      });
+      h += '<button class="btn sec plein" data-ed="etape-ajout" style="margin-bottom:12px">＋ Ajouter une question au cas</button><div class="carte">';
+    } else {
+      h += edTitre("Énoncé", "(sans nom réel de patient)") + edZone("enonce", q.enonce, { rows: 5 }) +
+        edReponses(q, "") +
+        edTitre("Explication", "(affichée après la réponse)") + edZone("explication", q.explication, { rows: 5 });
+    }
+    var s = q.source || {};
+    h += edTitre("Source (Collège de pédiatrie, 9e éd.)") +
+      '<div class="ed-source">' + edLigne("source.item", s.item, "Item n°") + edLigne("source.page", s.page, "Page") + "</div>" +
+      edLigne("source.intitule", s.intitule, "Intitulé de l'item") +
+      '<div style="margin-top:6px">' + edLigne("source.autre", s.autre, "Voir aussi (recommandation, article…)") + "</div></div>" +
+      '<button class="btn plein" data-ed="enregistrer">💾 Enregistrer</button>' +
+      '<p class="petit doux" style="text-align:center">La question est mise à jour pour tous les externes dès l\'enregistrement.</p>' +
+      '<div class="ligne-flex" style="justify-content:space-between;margin-top:10px"><button class="btn discret" data-ed="annuler">Annuler</button>' +
+      (edition.base && QMODIF[edition.id] ? '<button class="btn discret" data-ed="origine">↺ Version d\'origine</button>' : "") +
+      (!edition.nouveau ? '<button class="btn danger" data-ed="supprimer">🗑 Supprimer</button>' : "") + "</div>";
     return h;
+  }
+  function nettoyerBloc(b, nom) {   // renvoie un message d'erreur, ou "" si tout va bien
+    if (b.type === "QROC") {
+      b.accepte = (b.accepte || []).map(function (a) { return String(a).trim(); }).filter(Boolean);
+      b.reponseAffichee = String(b.reponseAffichee || "").trim() || b.accepte[0] || "";
+      delete b.propositions; delete b.reponses;
+      if (!b.accepte.length) return nom + " : indiquez au moins une réponse acceptée.";
+    } else {
+      b.propositions = b.propositions.map(function (t) { return String(t).trim(); });
+      for (var i = 0; i < b.propositions.length; i++) if (!b.propositions[i]) return nom + " : la proposition " + LETTRES[i] + " est vide (remplissez-la ou supprimez-la avec ×).";
+      if (b.propositions.length < 2) return nom + " : il faut au moins 2 propositions.";
+      b.reponses = b.reponses.filter(function (i) { return i < b.propositions.length; }).sort();
+      if (b.type === "QRU" && b.reponses.length !== 1) return nom + " : cochez une bonne réponse (et une seule).";
+      if (b.type === "QRM" && !b.reponses.length) return nom + " : cochez au moins une bonne réponse.";
+      delete b.accepte; delete b.reponseAffichee;
+    }
+    b.explication = String(b.explication || "").trim();
+    return "";
+  }
+  function enregistrerEdition() {
+    var q = copie(edition.q), err = "";
+    q.theme = String(q.theme || "").trim();
+    if (!q.theme) err = "Indiquez un thème.";
+    if (q.type === "KFP") {
+      q.vignette = String(q.vignette || "").trim(); delete q.enonce; delete q.explication;
+      if (!err && !q.vignette) err = "La vignette est vide.";
+      q.etapes.forEach(function (et, e) {
+        et.question = String(et.question || "").trim();
+        if (!err && !et.question) err = "Question " + (e + 1) + " du cas : le texte est vide.";
+        if (!err) err = nettoyerBloc(et, "Question " + (e + 1) + " du cas");
+      });
+    } else {
+      q.enonce = String(q.enonce || "").trim(); delete q.vignette; delete q.etapes;
+      if (!err && !q.enonce) err = "L'énoncé est vide.";
+      if (!err) err = nettoyerBloc(q, "Propositions");
+    }
+    if (err) { toast(err); return; }
+    var s = q.source || {};
+    ["item", "page", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
+    if (s.item && /^\d+$/.test(s.item)) s.item = +s.item;
+    if (Object.keys(s).length) q.source = s; else delete q.source;
+    var id = edition.id;
+    envoyer({ action: "quizSet", code: codeMarie, id: id, question: q }).then(function (r) {
+      if (!r.ok) return;
+      toast("Question enregistrée ✓"); edition = null; montrerQuestion(id);
+    });
+  }
+  function montrerQuestion(id) {
+    quiz.type = "Tous"; quiz.theme = "Tous"; quiz.liste = Q.slice(); nouvelleQuestion();
+    quiz.idx = Math.max(0, quiz.liste.map(function (q) { return q.id; }).indexOf(id));
+    if (location.hash === "#quiz") rendre(); else location.hash = "#quiz";
+  }
+  function actionEdition(a, ds) {
+    var q = edition && edition.q; if (!q) return;
+    if (a === "prop-ajout") { var b = lireChemin(q, ds.p.replace(/\.$/, "")); b.propositions.push(""); rendre(); return; }
+    if (a === "prop-suppr") {
+      var b2 = lireChemin(q, ds.p.replace(/\.$/, "")), i = +ds.i;
+      if (b2.propositions.length <= 2) { toast("Il faut au moins 2 propositions"); return; }
+      b2.propositions.splice(i, 1);
+      b2.reponses = b2.reponses.filter(function (x) { return x !== i; }).map(function (x) { return x > i ? x - 1 : x; });
+      rendre(); return;
+    }
+    if (a === "etape-ajout") { var et = { question: "" }; preparerBloc(et, "QRU"); q.etapes.push(et); rendre(); return; }
+    if (a === "etape-suppr") { if (confirm("Supprimer la question " + (+ds.i + 1) + " du cas ?")) { q.etapes.splice(+ds.i, 1); rendre(); } return; }
+    if (a === "enregistrer") { enregistrerEdition(); return; }
+    if (a === "annuler") { edition = null; location.hash = "#quiz"; return; }
+    if (a === "origine") {
+      if (!confirm("Annuler toutes vos modifications de cette question et revenir à la version d'origine ?")) return;
+      var id0 = edition.id;
+      envoyer({ action: "quizSet", code: codeMarie, id: id0, retablir: true }).then(function (r) { if (r.ok) { toast("Version d'origine rétablie"); edition = null; montrerQuestion(id0); } });
+      return;
+    }
+    if (a === "supprimer") {
+      if (!confirm("Supprimer cette question du quiz pour tous les externes ?" + (edition.base ? "\n(Vous pourrez la rétablir en bas de la page du quiz.)" : ""))) return;
+      envoyer(edition.base ? { action: "quizSet", code: codeMarie, id: edition.id, supprimer: true } : { action: "quizSet", code: codeMarie, id: edition.id, retablir: true })
+        .then(function (r) { if (r.ok) { toast("Question supprimée"); edition = null; location.hash = "#quiz"; } });
+    }
+  }
+  function changerType(chemin, type) {
+    var q = edition.q, b = lireChemin(q, chemin);
+    if (!chemin && type === "KFP" && b.type !== "KFP") {
+      b.vignette = b.vignette || b.enonce || "";
+      if (!b.etapes || !b.etapes.length) { var et = { question: "" }; preparerBloc(et, "QRU"); b.etapes = [et]; }
+      b.type = "KFP";
+    } else if (!chemin && b.type === "KFP" && type !== "KFP") {
+      b.enonce = b.enonce || b.vignette || ""; preparerBloc(b, type);
+    } else preparerBloc(b, type);
+    rendre();
   }
 
   /* ---------------- crédits ---------------- */
@@ -459,7 +674,11 @@
     var b = ev.target.closest("button,[data-go]"); if (!b) return;
     var ds = b.dataset;
     if (ds.go) { location.hash = ds.go; return; }
-    if (ds.act === "retour") { var r = route(); location.hash = r.page === "ecos" ? "#arc/grilles" : "#"; return; }
+    if (ds.act === "retour") { var r = route(); location.hash = r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : "#"; return; }
+    if (ds.ed) { actionEdition(ds.ed, ds); return; }
+    if (ds.qmodif) { edition = null; location.hash = "#quizedit/" + ds.qmodif; return; }
+    if (ds.act === "q-nouvelle") { edition = nouvelleEdition("nouveau"); location.hash = "#quizedit/" + edition.id; return; }
+    if (ds.qretablir) { var idr = ds.qretablir; envoyer({ action: "quizSet", code: codeMarie, id: idr, retablir: true }).then(function (r) { if (r.ok) { toast("Question rétablie"); montrerQuestion(idr); } }); return; }
     if (ds.act === "moi") { location.hash = "#credits"; return; }
     if (ds.act === "deconnexion") { if (confirm("Se déconnecter de ce téléphone ?")) { moi = ""; codeMarie = ""; LS.del("prenom"); LS.del("code"); prives = null; location.hash = ""; rendre(); } return; }
     if (ds.act === "imprimer") { window.print(); return; }
@@ -537,10 +756,18 @@
   app.addEventListener("change", function (ev) {
     var t = ev.target;
     if (t.id === "q-theme") { quiz.theme = t.value; filtrerQuiz(); rendre(); }
+    if (edition && t.dataset.edtype != null) changerType(t.dataset.edtype, t.value);
+    if (edition && t.dataset.juste) {
+      var pj = t.dataset.juste.split("|"), bj = lireChemin(edition.q, pj[0].replace(/\.$/, "")), ij = +pj[1];
+      if (bj.type === "QRU") bj.reponses = t.checked ? [ij] : [];
+      else bj.reponses = t.checked ? bj.reponses.concat([ij]) : bj.reponses.filter(function (x) { return x !== ij; });
+      rendre();
+    }
     if (t.dataset.consultDate) poser(cleConsult(moi, t.dataset.consultDate), t.value || (etat.cases[cleConsult(moi, t.dataset.consultDate)] ? "✓" : ""));
   });
   app.addEventListener("input", function (ev) {
     var t = ev.target;
+    if (edition && t.dataset.f) { poserChemin(edition.q, t.dataset.f, t.dataset.lignes ? t.value.split("\n") : t.value); return; }
     if (t.dataset.qroc) { if (t.dataset.qroc === "q") quiz.rep = t.value; else { var e = +t.dataset.qroc.slice(1); quiz.kfp[e] = { rep: t.value, valide: false }; } }
   });
   app.addEventListener("submit", function (ev) {
@@ -577,6 +804,7 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden && moi) charger().then(rendre); });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 
+  construireQuiz();
   rendre();
   if (moi) charger().then(rendre);
 })();

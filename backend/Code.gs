@@ -9,6 +9,7 @@
 var FEUILLE_CASES = 'Cases';
 var FEUILLE_MUR = 'Mur';
 var FEUILLE_PRIVES = 'Messages à Marie';
+var FEUILLE_QUIZ = 'Quiz';   // questions du quiz modifiées / ajoutées / supprimées par Marie depuis le site
 // Empreinte (SHA-256) de la clé du lien secret : la clé elle-même n'est écrite nulle part ici.
 var CLE_EMPREINTE = 'd1d9609d36db4e06a599645b09bfbf33198dcc71e78b7c91eb771028b508ca92';
 
@@ -70,6 +71,7 @@ function doPost(e) {
         case 'murSuppr':     return supprimerMur_(d);
         case 'prive':        return posterPrive_(d);
         case 'lirePrives':   return lirePrives_(d);
+        case 'quizSet':      return poserQuestion_(d);
         default:             return { ok: false, erreur: 'Action inconnue' };
       }
     } finally {
@@ -92,7 +94,7 @@ function feuille_(nom, entetes) {
   if (!f) {
     f = ss.insertSheet(nom); f.appendRow(entetes); f.setFrozenRows(1);
     // colonnes de texte en format « texte brut » (évite les conversions en date / nombre)
-    var col = { 'Cases': [1, 2, 3], 'Mur': [1, 2, 3], 'Messages à Marie': [2, 3] }[nom] || [];
+    var col = { 'Cases': [1, 2, 3], 'Mur': [1, 2, 3], 'Messages à Marie': [2, 3], 'Quiz': [1, 2] }[nom] || [];
     col.forEach(function (c) { f.getRange(1, c, f.getMaxRows(), 1).setNumberFormat('@'); });
   }
   return f;
@@ -101,6 +103,7 @@ function preparerFeuilles_() {
   feuille_(FEUILLE_CASES, ['clé', 'valeur', 'par', 'horodatage']);
   feuille_(FEUILLE_MUR, ['id', 'prénom', 'message', 'horodatage']);
   feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']);
+  feuille_(FEUILLE_QUIZ, ENTETES_QUIZ);
 }
 
 function norm_(s) {
@@ -136,7 +139,44 @@ function etatPublic_() {
     mur.push({ id: String(v[i][0]), prenom: String(v[i][1]), texte: String(v[i][2]), ts: new Date(v[i][3]).getTime() });
   }
   mur.sort(function (a, b) { return b.ts - a.ts; });
-  return { cases: c, mur: mur.slice(0, 300) };
+  return { cases: c, mur: mur.slice(0, 300), quiz: lireQuiz_().quiz };
+}
+
+/* ---------------- quiz modifié en ligne ----------------
+   Une ligne par question : id, question (JSON, ou vide = supprimée), horodatage de création, de modification.
+   La question en ligne remplace celle du fichier data/quiz.js qui porte le même id. */
+var ENTETES_QUIZ = ['id', 'question (JSON ; vide = supprimée)', 'créée le', 'modifiée le'];
+function lireQuiz_() {
+  var f = feuille_(FEUILLE_QUIZ, ENTETES_QUIZ), v = f.getDataRange().getValues(), quiz = {}, lignes = {};
+  for (var i = 1; i < v.length; i++) {
+    var id = String(v[i][0] || '');
+    if (!id) continue;
+    var q = null;
+    if (v[i][1]) { try { q = JSON.parse(String(v[i][1])); } catch (e) { continue; } }
+    quiz[id] = { q: q, cree: v[i][2] ? new Date(v[i][2]).getTime() : 0 };
+    lignes[id] = i + 1;
+  }
+  return { f: f, quiz: quiz, lignes: lignes };
+}
+function poserQuestion_(d) {
+  if (!estMarie_(d.code)) return { ok: false, erreur: 'Réservé à Marie' };
+  var id = String(d.id || '');
+  if (!/^[a-z0-9-]{2,60}$/.test(id)) return { ok: false, erreur: 'Identifiant de question invalide' };
+  var L = lireQuiz_(), maintenant = new Date(), json = '';
+  if (d.retablir) {                      // revenir à la version du fichier
+    if (L.lignes[id]) L.f.deleteRow(L.lignes[id]);
+    return Object.assign({ ok: true }, etatPublic_());
+  }
+  if (!d.supprimer) {
+    var q = d.question;
+    if (!q || typeof q !== 'object' || ['QRU', 'QRM', 'QROC', 'KFP'].indexOf(q.type) < 0) return { ok: false, erreur: 'Question invalide' };
+    q.id = id;
+    json = JSON.stringify(q);
+    if (json.length > 40000) return { ok: false, erreur: 'Question trop longue' };
+  }
+  if (L.lignes[id]) L.f.getRange(L.lignes[id], 2, 1, 3).setValues([[json, L.f.getRange(L.lignes[id], 3).getValue() || maintenant, maintenant]]);
+  else L.f.appendRow([id, json, maintenant, maintenant]);
+  return Object.assign({ ok: true }, etatPublic_());
 }
 
 /* Règles :

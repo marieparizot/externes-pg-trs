@@ -29,6 +29,9 @@ La Google Sheet **« Site des externes - données »** a déjà été créée da
 - **Mur** : les messages visibles par tous.
 - **Messages à Marie** : les messages privés. Chacun vous est aussi envoyé par mail
   (menu *Site des externes › Envoyer les messages privés par mail : oui / non* pour couper).
+- **Quiz** : les questions que vous avez modifiées, ajoutées ou supprimées depuis le site
+  (bouton ✏️ dans le quiz, connectée en « Marie »). Une ligne vide dans la colonne « question » = question supprimée.
+  Effacer une ligne entière = revenir à la version d'origine de la question.
 
 Vous pouvez corriger ou effacer une ligne directement dans la feuille si besoin.
 
