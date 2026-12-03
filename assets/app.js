@@ -308,6 +308,10 @@
       "<tr><th>Attendu d'apprentissage</th><td>" + esc(g.attendu) + "</td></tr>" +
       "<tr><th>Contexte</th><td>" + esc(g.contexte) + "</td></tr></table></div>" +
       '<details class="bloc" open><summary>🧑‍🎓 Vignette candidat</summary><div><p>' + esc(g.candidat.situation) + "</p><b>Vous devez :</b>" + li(g.candidat.doit) + "<b>Vous ne devez pas :</b>" + li(g.candidat.doitPas) + "</div></details>" +
+      (g.documents && g.documents.length ? '<details class="bloc" open><summary>📄 Documents remis par l\'évaluateur</summary><div>' + g.documents.map(function (d) {
+        return "<b>" + esc(d.titre) + "</b>" + (d.img ? '<img src="' + esc(d.img) + '" alt="' + esc(d.titre) + '" style="display:block;width:100%;max-width:280px;margin:8px auto 2px;border-radius:12px">' + (d.credit ? '<p class="petit doux" style="text-align:center;margin:0 0 6px">' + esc(d.credit) + "</p>" : "") : "") +
+          (d.legende ? '<details style="margin:4px 0 10px"><summary class="petit doux">Voir la description attendue</summary><p class="petit">' + esc(d.legende) + "</p></details>" : "") + (d.lignes ? li(d.lignes) : "");
+      }).join("") + "</div></details>" : "") +
       '<details class="bloc"><summary>🎭 Vignette patient standardisé</summary><div><table class="garde">' +
       "<tr><th>Identité / contexte</th><td>" + esc(g.patient.identite) + "</td></tr>" +
       "<tr><th>Antécédents</th><td>" + esc(g.patient.antecedents) + "</td></tr>" +
