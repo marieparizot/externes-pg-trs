@@ -226,7 +226,7 @@
   function pageConsultations(arg) {
     var C = S.consultations, onglet = arg || (estMarie() ? "suivi" : "moi");
     var h = '<div class="onglets">' +
-      (estMarie() ? '<button data-go="#consultations/suivi" class="' + (onglet === "suivi" ? "actif" : "") + '">Suivi</button>' : '<button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Mes consultations</button>') +
+      (estMarie() ? '<button data-go="#consultations/suivi" class="' + (onglet === "suivi" ? "actif" : "") + '">Suivi</button><button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Vue externe</button>' : '<button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Mes consultations</button>') +
       '<button data-go="#consultations/planning" class="' + (onglet === "planning" ? "actif" : "") + '">Planning</button></div>';
     if (onglet === "planning") {
       h += '<div class="carte"><h3>🗓️ Créneaux de consultation (' + esc(C.horaire) + ')</h3><div class="defile"><table class="tableau"><tr><th>Jour</th><th>Consult. 1</th><th>Consult. 2</th><th>Consult. 3</th></tr>' +
@@ -240,8 +240,10 @@
     if (onglet === "suivi" && estMarie()) {
       var parExterne = {};
       Object.keys(etat.cases).forEach(function (k) { var p = k.split("|"); if (p[0] !== "consult") return; (parExterne[etat.cases[k].par || p[1]] = parExterne[etat.cases[k].par || p[1]] || {})[p[2]] = etat.cases[k].v; });
-      var noms = Object.keys(parExterne).sort();
+      S.stage.prenoms.forEach(function (n) { if (!Object.keys(parExterne).some(function (k) { return norm(k) === norm(n); })) parExterne[n] = {}; });
+      var noms = Object.keys(parExterne).sort(function (a, b) { return a.localeCompare(b, "fr"); });
       h += '<div class="carte"><h3>Consultations suivies par chaque externe</h3>' + (noms.length ? "" : '<p class="doux">Aucune consultation cochée pour l\'instant.</p>') +
+        '<p class="petit doux">Chaque externe coche ses consultations dans Consultations › Mes consultations (voir l\'onglet « Vue externe »). Touchez un prénom pour le détail.</p>' +
         noms.map(function (n) {
           var m = parExterne[n], nb = Object.keys(m).length;
           return '<details class="bloc" style="box-shadow:none;border:1px solid var(--ligne);padding:0 12px"><summary>' + esc(n) + ' <span class="pastille vert">' + nb + " / " + C.medecins.length + "</span></summary><div>" +
@@ -250,14 +252,16 @@
         }).join("") + "</div>";
       return h;
     }
-    var faits = C.medecins.filter(function (m) { return etat.cases[cleConsult(moi, m.id)]; }).length;
+    var apercu = estMarie();   // Marie voit l'écran des externes, sans pouvoir cocher
+    var faits = apercu ? 0 : C.medecins.filter(function (m) { return etat.cases[cleConsult(moi, m.id)]; }).length;
+    if (apercu) h += '<div class="note">👀 Aperçu de ce que voit chaque externe (ici vide : vous ne pouvez pas cocher à leur place). Leurs coches apparaissent dans l\'onglet « Suivi ».</div>';
     h += '<div class="carte"><b>' + faits + " / " + C.medecins.length + ' consultations suivies</b><div class="barre"><i style="width:' + Math.round(100 * faits / C.medecins.length) + '%"></i></div>' +
       '<p class="petit doux">Cochez la case quand vous avez assisté à la consultation et indiquez la date.</p></div><div class="carte">' +
       C.medecins.map(function (m) {
-        var v = etat.cases[cleConsult(moi, m.id)], val = v ? v.v : "";
-        return '<div class="medecin"><button class="coche' + (v ? " ok" : "") + '" data-consult="' + m.id + '" aria-label="Consultation suivie">' + (v ? "✓" : "") + "</button>" +
+        var v = apercu ? null : etat.cases[cleConsult(moi, m.id)], val = v ? v.v : "";
+        return '<div class="medecin"><button class="coche' + (v ? " ok" : "") + '"' + (apercu ? " disabled" : "") + ' data-consult="' + m.id + '" aria-label="Consultation suivie">' + (v ? "✓" : "") + "</button>" +
           '<div class="nom"><b>' + esc(m.nom) + "</b><small>" + esc(m.jours) + "</small></div>" +
-          '<input type="date" data-consult-date="' + m.id + '" value="' + (/^\d{4}-\d{2}-\d{2}$/.test(val) ? val : "") + '" min="2026-12-07" max="2027-02-21" aria-label="Date de la consultation"></div>';
+          '<input type="date"' + (apercu ? " disabled" : "") + ' data-consult-date="' + m.id + '" value="' + (/^\d{4}-\d{2}-\d{2}$/.test(val) ? val : "") + '" min="2026-12-07" max="2027-02-21" aria-label="Date de la consultation"></div>';
       }).join("") + '</div><div class="note">' + esc(C.note) + "</div>";
     return h;
   }
