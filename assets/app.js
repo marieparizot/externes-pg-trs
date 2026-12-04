@@ -12,6 +12,7 @@
   };
 
   var etat = LS.get("cache", { cases: {}, mur: [] });
+  var prives = null; /* messages privés reçus (Marie seulement) */
   var moi = LS.get("prenom", "");
   var codeMarie = LS.get("code", "");
   var app = document.getElementById("app");
@@ -47,9 +48,12 @@
     LS.set("cache", etat);
   }
   function charger() {
-    if (DEMO) { enregistrer(demo.etat()); return Promise.resolve(); }
-    return fetch(API + "?action=etat&cle=" + encodeURIComponent(window.CLE_SITE || "") + "&t=" + Date.now()).then(function (r) { return r.json(); })
+    var base = DEMO ? Promise.resolve(demo.etat()) :
+      fetch(API + "?action=etat&cle=" + encodeURIComponent(window.CLE_SITE || "") + "&t=" + Date.now()).then(function (r) { return r.json(); });
+    return base
       .then(function (r) { if (r.ok) enregistrer(r); })
+      .then(function () { if (estMarie()) return envoyer({ action: "lirePrives", code: codeMarie }).then(function (r) { if (r && r.ok) prives = r.messages || []; }); })
+      .then(majBadgeIcone)
       .catch(function () { toast("Hors connexion : affichage des dernières données"); });
   }
   function envoyer(charge) {
@@ -97,11 +101,26 @@
     }
   };
 
+  /* ---------------- notifications : messages non lus ---------------- */
+  /* « vu » = horodatage du message le plus récent déjà affiché, par messagerie (mémorisé sur l'appareil). */
+  var vu = LS.get("vu", { mur: 0, prives: 0 }), vuAvant = { mur: vu.mur, prives: vu.prives };
+  function nonLusMur() { return (etat.mur || []).filter(function (m) { return m.ts > vu.mur && norm(m.prenom) !== norm(moi); }).length; }
+  function nonLusPrives() { return (prives || []).filter(function (m) { return m.ts > vu.prives; }).length; }
+  function marquerLu(quoi, liste) {
+    var max = (liste || []).reduce(function (a, m) { return Math.max(a, m.ts || 0); }, 0);
+    if (max > vu[quoi]) { vu[quoi] = max; LS.set("vu", vu); majBadgeIcone(); }
+  }
+  function majBadgeIcone() {
+    var n = nonLusMur() + (estMarie() ? nonLusPrives() : 0);
+    try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) {}
+  }
+
   /* ---------------- navigation ---------------- */
   var PAGES = {
     "":              { titre: "Accueil", rendu: pageAccueil },
     fonctionnement:  { titre: "Fonctionnement du service", rendu: pageFonctionnement },
     cours:           { titre: "Cours du service", rendu: pageCours },
+    planning:        { titre: "Planning des externes", rendu: pagePlanning },
     consultations:   { titre: "Consultations", rendu: pageConsultations },
     arc:             { titre: "ARC / ECOS", rendu: pageArc },
     ecos:            { titre: "Grille d'ECOS", rendu: pageEcos },
@@ -121,6 +140,7 @@
     clearInterval(minuterieMur);
     if (!moi) return pageConnexion();
     var r = route(), p = PAGES[r.page] || PAGES[""];
+    if (rendre.derniere !== location.hash) vuAvant = { mur: vu.mur, prives: vu.prives };
     var html =
       '<header class="entete"><div class="entete-ligne">' +
       (r.page ? '<button class="retour" data-act="retour" aria-label="Retour">‹</button>' : '<img class="logo-mini" src="assets/icon.svg" alt="">') +
@@ -132,6 +152,7 @@
     app.innerHTML = html;
     rendre.derniere = location.hash;
     if (!memePage) window.scrollTo(0, 0); else window.scrollTo(0, y);
+    if (r.page === "") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "") rendre(); }); }, 60000);
     if (r.page === "mur") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "mur" && !document.activeElement.matches("textarea")) rendre(); }); }, 30000);
   }
   window.addEventListener("hashchange", rendre);
@@ -171,6 +192,7 @@
   var TUILES = [
     ["college", "Collège de pédiatrie", "Le référentiel CNPU (9e éd.) en fiches, chapitre par chapitre"],
     ["fonctionnement", "Fonctionnement du service", "Journée type, règles, Orbis"],
+    ["planning", "Planning des externes", "Salle · consultation · off · vacances"],
     ["cours", "Cours du service", "Toutes les dates"],
     ["consultations", "Consultations", "Cochez celles suivies"],
     ["arc", "ARC / ECOS", "Planning et grilles"],
@@ -196,7 +218,9 @@
         (navigator.share ? '<button class="btn sec" data-act="lien-partager">Envoyer…</button>' : "") + "</div></div>" : "") +
       (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
       '<div class="tuiles">' + TUILES.map(function (t, i) {
-        return '<a class="tuile t' + i + '" href="#' + t[0] + '"><b>' + t[1] + "</b><small>" + t[2] + "</small></a>";
+        var n = t[0] === "mur" ? nonLusMur() : (t[0] === "marie" && estMarie() ? nonLusPrives() : 0);
+        return '<a class="tuile t' + i + '" href="#' + t[0] + '">' + (n ? '<span class="pastille" aria-label="' + n + ' nouveau(x) message(s)">' + (n > 9 ? "9+" : n) + "</span>" : "") +
+          "<b>" + t[1] + "</b><small>" + (n ? '<span class="nouveau">' + n + " nouveau" + (n > 1 ? "x" : "") + " message" + (n > 1 ? "s" : "") + "</span>" : t[2]) + "</small></a>";
       }).join("") + "</div>";
   }
 
@@ -420,26 +444,78 @@
     return h;
   }
 
+  /* ---------------- planning des externes ---------------- */
+  var ROLES = [
+    ["salle", "En salle", "r-salle"], ["consult", "En consultation", "r-consult"],
+    ["off", "Off", "r-off"], ["vacances", "En vacances", "r-vac"]
+  ];
+  function semaineDe(s) {
+    var c = s.consult.concat(s.consult3.map(function (n) { return n + " (3e consult. si besoin, sinon off)"; }));
+    return {
+      salle: s.salle830.map(function (n) { return n + " (8h30)"; }).concat(s.salle),
+      consult: c, off: s.off, vacances: s.vacances, astreinte: s.astreinte
+    };
+  }
+  function roleDe(s, prenom) {
+    var n = norm(prenom), has = function (l) { return l.some(function (x) { return norm(x) === n; }); };
+    var r = has(s.salle830) ? "Salle (8h30)" : has(s.salle) ? "Salle" : has(s.consult) ? "Consultation" :
+      has(s.consult3) ? "3e consult. / off" : has(s.off) ? "Off" : has(s.vacances) ? "Vacances" : "";
+    if (r && has(s.astreinte)) r += " + astreinte";
+    return r;
+  }
+  function pagePlanning() {
+    var P = window.PLANNING;
+    if (!P || !P.semaines || !P.semaines.length) return '<p class="doux">Planning pas encore disponible.</p>';
+    var a = aujourdhui(), courante = null;
+    P.semaines.forEach(function (s) { if (s.date <= a) courante = s.date; });
+    var dansPlanning = P.semaines.some(function (s) { return roleDe(s, moi); });
+    var h = (P.definitif ? "" : '<div class="note"><b>Planning provisoire</b> : il sera mis à jour lundi avec le planning définitif.</div>');
+    if (dansPlanning) {
+      h += '<div class="carte"><b>Mon planning — ' + esc(moi) + "</b>" +
+        '<table class="tableau petit" style="margin-top:8px"><tr><th>Semaine du</th><th>Je suis</th></tr>' +
+        P.semaines.map(function (s) {
+          return '<tr' + (s.date === courante ? ' class="courante"' : "") + "><td>" + esc(dateCourte(s.date)) + "</td><td><b>" + esc(roleDe(s, moi) || "—") + "</b></td></tr>";
+        }).join("") + "</table></div>";
+    }
+    h += P.semaines.map(function (s) {
+      var w = semaineDe(s);
+      return '<div class="carte semaine' + (s.date === courante ? " courante" : "") + '" id="sem-' + s.date + '">' +
+        '<div class="ligne-flex" style="justify-content:space-between"><b>Semaine du ' + esc(dateLongue(s.date)) + "</b>" +
+        (s.date === courante ? '<span class="etiq-neuf">Cette semaine</span>' : "") + "</div>" +
+        (s.note ? '<p class="petit doux" style="margin:4px 0 0">' + esc(s.note) + "</p>" : "") +
+        ROLES.map(function (r) {
+          var l = w[r[0]];
+          return '<div class="role ' + r[2] + '"><span class="role-t">' + r[1] + "</span><span>" +
+            (l.length ? l.map(function (n) { return norm(n.split(" (")[0]) === norm(moi) ? "<b><u>" + esc(n) + "</u></b>" : esc(n); }).join(", ") : "—") + "</span></div>";
+        }).join("") +
+        (w.astreinte.length ? '<div class="role r-astr"><span class="role-t">Astreinte</span><span>' + esc(w.astreinte.join(", ")) + "</span></div>" : "") +
+        "</div>";
+    }).join("");
+    return h + '<p class="petit doux">Source : ' + esc(P.source) + " (Drive du service), mis à jour le " + esc(dateLongue(P.maj)) + ".</p>";
+  }
+
   /* ---------------- mur ---------------- */
   function pageMur() {
+    marquerLu("mur", etat.mur);
     return '<form id="f-mur" class="carte"><textarea class="champ" id="t-mur" maxlength="1000" placeholder="Votre message pour tout le groupe (échange de garde, question, info…)" required></textarea>' +
       '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">Visible par tous · pas de données patient</span><button class="btn">Publier</button></div></form>' +
       (etat.mur.length ? "" : '<p class="doux" style="text-align:center">Aucun message pour l\'instant.</p>') +
       etat.mur.map(function (m) {
         var peut = estMarie() || norm(m.prenom) === norm(moi);
-        return '<div class="msg' + (norm(m.prenom) === "marie" ? " marie" : "") + '"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + "</span>" +
+        var neuf = m.ts > vuAvant.mur && norm(m.prenom) !== norm(moi);
+        return '<div class="msg' + (norm(m.prenom) === "marie" ? " marie" : "") + '"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + (neuf ? ' <span class="etiq-neuf">Nouveau</span>' : "") + "</span>" +
           (peut ? '<button class="lien-suppr" data-suppr="' + esc(m.id) + '">Supprimer</button>' : "") + '</div><div class="corps">' + esc(m.texte) + "</div></div>";
       }).join("");
   }
 
   /* ---------------- message à Marie ---------------- */
-  var prives = null;
   function pageMarie() {
     if (estMarie()) {
       if (prives === null) { envoyer({ action: "lirePrives", code: codeMarie }).then(function (r) { prives = (r && r.messages) || []; rendre(); }); return '<p class="doux">Chargement des messages…</p>'; }
       return '<div class="info">Messages privés reçus des externes (vous les recevez aussi par mail sur la Gmail propriétaire de la Google Sheet).</div>' +
         '<button class="btn sec" data-act="recharger-prives" style="margin-bottom:10px">Actualiser</button>' +
-        (prives.length ? prives.map(function (m) { return '<div class="msg"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + '</span></div><div class="corps">' + esc(m.texte) + "</div></div>"; }).join("") : '<p class="doux">Aucun message.</p>');
+        (marquerLu("prives", prives), "") +
+        (prives.length ? prives.map(function (m) { return '<div class="msg"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + (m.ts > vuAvant.prives ? ' <span class="etiq-neuf">Nouveau</span>' : "") + '</span></div><div class="corps">' + esc(m.texte) + "</div></div>"; }).join("") : '<p class="doux">Aucun message.</p>');
     }
     return '<div class="carte" style="display:flex;gap:12px;align-items:center"><img src="assets/img/nouveau-ne-examen.jpg" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover"><div><b>Marie Parizot</b><br><span class="petit doux">CCA — équipe mobile d\'infectiologie pédiatrique et pédiatrie générale</span></div></div>' +
       '<form id="f-marie" class="carte"><p class="petit doux">Seule Marie lira ce message (absence, question, difficulté…). N\'y mettez aucune donnée patient identifiante.</p>' +

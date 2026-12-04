@@ -231,3 +231,19 @@ textarea.champ.ed-texte{min-height:0;field-sizing:content}
 .ed-source{display:flex;gap:8px;margin-bottom:6px}.ed-source .champ{flex:1;min-width:0}
 .ed-doc{border:1.5px solid var(--ligne);border-radius:12px;padding:10px;margin:8px 0}
 @media print{.entete,.total,.btn,#ptr{display:none!important}body{background:#fff}.carte,details.bloc{box-shadow:none;border:1px solid #ddd}}
+
+/* pastilles de messages non lus */
+.tuile{position:relative}
+.pastille{position:absolute;top:8px;right:8px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#d62839;color:#fff;
+  font-size:13px;font-weight:700;line-height:22px;text-align:center;box-shadow:0 0 0 2px #fff}
+.tuile .nouveau{color:#d62839;font-weight:600;opacity:1}
+.tuile small:has(.nouveau){opacity:1}
+.etiq-neuf{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:9px;background:#d62839;color:#fff;font-size:11px;font-weight:600;vertical-align:1px}
+.tuile.t9{--c:#0f766e;--f:#e0f2f0}
+/* planning */
+.semaine.courante{box-shadow:0 0 0 2px var(--accent, #2f5bb0)}
+.semaine .role{display:flex;gap:10px;padding:7px 0;border-top:1px solid rgba(0,0,0,.06);font-size:15px;overflow-wrap:anywhere}
+.semaine .role:first-of-type{margin-top:8px}
+.role-t{flex:0 0 118px;font-weight:600}
+.r-salle .role-t{color:#1f5a6c}.r-consult .role-t{color:#2b7a4b}.r-off .role-t{color:#6b7280}.r-vac .role-t{color:#a8791a}.r-astr .role-t{color:#b5532a}
+.tableau tr.courante td{background:var(--accent-clair, #e8eefb)}
