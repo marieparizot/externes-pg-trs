@@ -18,7 +18,7 @@
       '<main><div class="carte" style="margin-top:40px;text-align:center">' +
       '<div style="font-size:2.4rem">🔒</div>' +
       "<h2>Site réservé</h2>" +
-      "<p>Ce site est réservé aux externes de pédiatrie générale de l'hôpital Trousseau.</p>" +
+      "<p>Ce site est réservé à l'équipe de pédiatrie générale de l'hôpital Trousseau (externes et médecins du service).</p>" +
       '<p class="doux">Ouvrez le lien qui vous a été envoyé, ou tapez la clé d\'accès :</p>' +
       '<form id="f-cle" style="display:flex;gap:8px;margin-top:10px"><input class="champ" id="i-cle" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Clé d\'accès" style="flex:1;min-width:0">' +
       '<button class="btn" type="submit">Entrer</button></form></div></main>';

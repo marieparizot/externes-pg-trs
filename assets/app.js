@@ -163,7 +163,7 @@
       '<div class="connexion">' +
       '<div class="photo"><img src="assets/img/hopital-trousseau.jpg" alt="Hôpital Armand Trousseau"></div>' +
       "<h1>Bienvenue en pédiatrie</h1>" +
-      '<p class="doux">Stage des externes ' + esc(S.stage.periode) + ".<br>Identifiez-vous avec votre prénom.</p>" +
+      '<p class="doux">Stage des externes ' + esc(S.stage.periode) + ".<br>Externes, internes, médecins : identifiez-vous avec votre prénom.</p>" +
       '<div class="prenoms">' + S.stage.prenoms.map(function (p) { return '<button class="chip" data-prenom="' + esc(p) + '">' + esc(p) + "</button>"; }).join("") + "</div>" +
       '<form id="f-connexion"><input class="champ" id="prenom" autocomplete="given-name" placeholder="Votre prénom" maxlength="30" required>' +
       '<div id="zone-code" class="cache" style="margin-top:10px"><input class="champ" id="code" type="password" placeholder="Code de Marie" autocomplete="current-password"></div>' +
@@ -210,9 +210,9 @@
   function pageAccueil() {
     var pc = prochainCours();
     return '<div class="hero hero-dessin hero-photo"><img src="assets/img/hopital-trousseau.jpg" alt="Hôpital Armand Trousseau">' +
-      '<div class="txt"><h1>Bonjour ' + esc(moi) + " !</h1><p>Tu es en stage de pédiatrie générale à l'hôpital Trousseau " + esc(S.stage.periode) + ".</p></div></div>" +
-      (estMarie() && window.CLE_SITE ? '<div class="carte"><b>Lien à envoyer aux externes</b>' +
-        '<p class="petit doux" style="margin:4px 0 8px">Visible seulement par vous. Sans ce lien, le site reste fermé.</p>' +
+      '<div class="txt"><h1>Bonjour ' + esc(moi) + " !</h1><p>" + (S.stage.prenoms.some(function (n) { return norm(n) === norm(moi); }) ? "Tu es en stage de pédiatrie générale à l'hôpital Trousseau " : "Site des externes de pédiatrie générale de l'hôpital Trousseau, stage ") + esc(S.stage.periode) + ".</p></div></div>" +
+      (estMarie() && window.CLE_SITE ? '<div class="carte"><b>Lien d\'accès au site</b>' +
+        '<p class="petit doux" style="margin:4px 0 8px">Visible seulement par vous. À envoyer aux externes et aux médecins du service : sans ce lien, le site reste fermé.</p>' +
         '<div class="petit" style="word-break:break-all;background:var(--accent-clair);border-radius:10px;padding:8px 10px">' + esc(lienExternes()) + "</div>" +
         '<div class="ligne-flex" style="margin-top:10px;gap:8px"><button class="btn" data-act="lien-copier">Copier</button>' +
         (navigator.share ? '<button class="btn sec" data-act="lien-partager">Envoyer…</button>' : "") + "</div></div>" : "") +
