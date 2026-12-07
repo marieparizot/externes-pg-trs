@@ -167,8 +167,7 @@
       '<div class="prenoms">' + S.stage.prenoms.map(function (p) { return '<button class="chip" data-prenom="' + esc(p) + '">' + esc(p) + "</button>"; }).join("") + "</div>" +
       '<form id="f-connexion"><input class="champ" id="prenom" autocomplete="given-name" placeholder="Votre prénom" maxlength="30" required>' +
       '<div id="zone-code" class="cache" style="margin-top:10px"><input class="champ" id="code" type="password" placeholder="Code de Marie" autocomplete="current-password"></div>' +
-      '<button class="btn plein" style="margin-top:12px">Entrer</button></form>' +
-      '<p class="petit doux" style="margin-top:14px">Le prénom « Marie » est réservé à la responsable des externes (un code est demandé).</p></div>';
+      '<button class="btn plein" style="margin-top:12px">Entrer</button></form></div>';
     var champ = document.getElementById("prenom"), zone = document.getElementById("zone-code");
     function maj() { zone.classList.toggle("cache", norm(champ.value) !== "marie"); }
     champ.addEventListener("input", maj);
