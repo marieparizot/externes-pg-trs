@@ -245,5 +245,5 @@ textarea.champ.ed-texte{min-height:0;field-sizing:content}
 .semaine .role{display:flex;gap:10px;padding:7px 0;border-top:1px solid rgba(0,0,0,.06);font-size:15px;overflow-wrap:anywhere}
 .semaine .role:first-of-type{margin-top:8px}
 .role-t{flex:0 0 118px;font-weight:600}
-.r-salle .role-t{color:#1f5a6c}.r-consult .role-t{color:#2b7a4b}.r-off .role-t{color:#6b7280}.r-vac .role-t{color:#a8791a}.r-astr .role-t{color:#b5532a}
+.r-salle .role-t{color:#1f5a6c}.r-epi .role-t{color:#6b4fa0}.r-consult .role-t{color:#2b7a4b}.r-off .role-t{color:#6b7280}.r-vac .role-t{color:#a8791a}.r-astr .role-t{color:#b5532a}
 .tableau tr.courante td{background:var(--accent-clair, #e8eefb)}

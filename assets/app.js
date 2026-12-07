@@ -314,8 +314,8 @@
       h += '<div class="carte"><h3>Créneaux de consultation (' + esc(C.horaire) + ')</h3><div class="defile"><table class="tableau"><tr><th>Jour</th><th>Consult. 1</th><th>Consult. 2</th><th>Consult. 3</th></tr>' +
         C.jours.map(function (j) { return "<tr><td><b>" + esc(j.jour) + "</b></td>" + j.creneaux.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
         '</table></div><p class="petit doux">Vendredi 12h : ARC / ECOS.</p></div>' +
-        '<div class="carte"><h3>Externes en consultation par semaine</h3><table class="tableau"><tr><th>Semaine du</th><th>Externes</th><th>3e consult. si besoin</th></tr>' +
-        C.planningSemaines.map(function (s) { return "<tr><td>" + esc(s.semaine) + "</td><td><b>" + esc(s.externes) + "</b></td><td>" + esc(s.plus || "—") + "</td></tr>"; }).join("") +
+        '<div class="carte"><h3>Externes en consultation par semaine</h3><table class="tableau"><tr><th>Semaine du</th><th>Externes</th></tr>' +
+        ((window.PLANNING || {}).semaines || []).map(function (s) { return "<tr><td>" + esc(dateCourte(s.date)) + "</td><td><b>" + esc(s.consult.concat(s.consult3).join(", ")) + "</b></td></tr>"; }).join("") +
         "</table></div><div class=\"note\">" + esc(C.note) + "</div>";
       return h;
     }
@@ -446,19 +446,19 @@
 
   /* ---------------- planning des externes ---------------- */
   var ROLES = [
-    ["salle", "En salle", "r-salle"], ["consult", "En consultation", "r-consult"],
+    ["salle", "En salle", "r-salle"], ["epivert", "EPIVERT", "r-epi"], ["consult", "En consultation", "r-consult"],
     ["off", "Off", "r-off"], ["vacances", "En vacances", "r-vac"]
   ];
   function semaineDe(s) {
     var c = s.consult.concat(s.consult3.map(function (n) { return n + " (3e consult. si besoin, sinon off)"; }));
     return {
       salle: s.salle830.map(function (n) { return n + " (8h30)"; }).concat(s.salle),
-      consult: c, off: s.off, vacances: s.vacances, astreinte: s.astreinte
+      epivert: s.epivert || [], consult: c, off: s.off, vacances: s.vacances, astreinte: s.astreinte
     };
   }
   function roleDe(s, prenom) {
     var n = norm(prenom), has = function (l) { return l.some(function (x) { return norm(x) === n; }); };
-    var r = has(s.salle830) ? "Salle (8h30)" : has(s.salle) ? "Salle" : has(s.consult) ? "Consultation" :
+    var r = has(s.salle830) ? "Salle (8h30)" : has(s.salle) ? "Salle" : has(s.epivert || []) ? "EPIVERT" : has(s.consult) ? "Consultation" :
       has(s.consult3) ? "3e consult. / off" : has(s.off) ? "Off" : has(s.vacances) ? "Vacances" : "";
     if (r && has(s.astreinte)) r += " + astreinte";
     return r;
@@ -469,7 +469,7 @@
     var a = aujourdhui(), courante = null;
     P.semaines.forEach(function (s) { if (s.date <= a) courante = s.date; });
     var dansPlanning = P.semaines.some(function (s) { return roleDe(s, moi); });
-    var h = (P.definitif ? "" : '<div class="note"><b>Planning provisoire</b> : il sera mis à jour lundi avec le planning définitif.</div>');
+    var h = (P.definitif ? "" : '<div class="note"><b>Planning du 7 décembre</b>, modifié par les externes, en attente de validation par Marie.</div>');
     if (dansPlanning) {
       h += '<div class="carte"><b>Mon planning — ' + esc(moi) + "</b>" +
         '<table class="tableau petit" style="margin-top:8px"><tr><th>Semaine du</th><th>Je suis</th></tr>' +
