@@ -446,19 +446,19 @@
 
   /* ---------------- planning des externes ---------------- */
   var ROLES = [
-    ["salle", "En salle", "r-salle"], ["epivert", "EPIVERT", "r-epi"], ["consult", "En consultation", "r-consult"],
+    ["salle", "En salle", "r-salle"], ["epiver", "Epiver", "r-epi"], ["consult", "En consultation", "r-consult"],
     ["off", "Off", "r-off"], ["vacances", "En vacances", "r-vac"]
   ];
   function semaineDe(s) {
     var c = s.consult.concat(s.consult3.map(function (n) { return n + " (3e consult. si besoin, sinon off)"; }));
     return {
       salle: s.salle830.map(function (n) { return n + " (8h30)"; }).concat(s.salle),
-      epivert: s.epivert || [], consult: c, off: s.off, vacances: s.vacances, astreinte: s.astreinte
+      epiver: s.epiver || [], consult: c, off: s.off, vacances: s.vacances, astreinte: s.astreinte
     };
   }
   function roleDe(s, prenom) {
     var n = norm(prenom), has = function (l) { return l.some(function (x) { return norm(x) === n; }); };
-    var r = has(s.salle830) ? "Salle (8h30)" : has(s.salle) ? "Salle" : has(s.epivert || []) ? "EPIVERT" : has(s.consult) ? "Consultation" :
+    var r = has(s.salle830) ? "Salle (8h30)" : has(s.salle) ? "Salle" : has(s.epiver || []) ? "Epiver" : has(s.consult) ? "Consultation" :
       has(s.consult3) ? "3e consult. / off" : has(s.off) ? "Off" : has(s.vacances) ? "Vacances" : "";
     if (r && has(s.astreinte)) r += " + astreinte";
     return r;
