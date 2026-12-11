@@ -110,7 +110,7 @@ function preparerFeuilles_() {
 }
 
 function norm_(s) {
-  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function propre_(s, max) {
   var t = String(s || '').replace(/[<>]/g, '').trim().slice(0, max || 80);
@@ -123,11 +123,14 @@ function estMarie_(code) {
 
 function lireCases_() {
   var f = feuille_(FEUILLE_CASES, ['clé', 'valeur', 'par', 'horodatage']);
+  var tz = f.getParent().getSpreadsheetTimeZone();
   var v = f.getDataRange().getValues();
   var cases = {}, lignes = {};
   for (var i = 1; i < v.length; i++) {
     if (!v[i][0]) continue;
-    cases[v[i][0]] = { v: String(v[i][1]), par: String(v[i][2]), ts: v[i][3] ? new Date(v[i][3]).getTime() : 0 };
+    var raw = v[i][1];
+    var val = raw instanceof Date ? Utilities.formatDate(raw, tz, 'yyyy-MM-dd') : String(raw);
+    cases[v[i][0]] = { v: val, par: String(v[i][2]), ts: v[i][3] ? new Date(v[i][3]).getTime() : 0 };
     lignes[v[i][0]] = i + 1;
   }
   return { f: f, cases: cases, lignes: lignes };
@@ -216,10 +219,15 @@ function poserCase_(d) {
 
   var maintenant = new Date();
   if (L.lignes[cle]) {
-    if (valeur) L.f.getRange(L.lignes[cle], 2, 1, 3).setValues([[valeur, prenom, maintenant]]);
-    else L.f.deleteRow(L.lignes[cle]);
+    if (valeur) {
+      L.f.getRange(L.lignes[cle], 2, 1, 2).setNumberFormat('@');
+      L.f.getRange(L.lignes[cle], 2, 1, 3).setValues([[valeur, prenom, maintenant]]);
+    } else L.f.deleteRow(L.lignes[cle]);
   } else if (valeur) {
-    L.f.appendRow([cle, valeur, prenom, maintenant]);
+    var lig = L.f.getLastRow() + 1;
+    if (lig > L.f.getMaxRows()) L.f.insertRowAfter(L.f.getMaxRows());
+    L.f.getRange(lig, 1, 1, 3).setNumberFormat('@');
+    L.f.getRange(lig, 1, 1, 4).setValues([[cle, valeur, prenom, maintenant]]);
   }
   return Object.assign({ ok: true }, etatPublic_());
 }

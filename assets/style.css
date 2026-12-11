@@ -234,7 +234,7 @@ textarea.champ.ed-texte{min-height:0;field-sizing:content}
 
 /* pastilles de messages non lus */
 .tuile{position:relative}
-.pastille{position:absolute;top:8px;right:8px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#d62839;color:#fff;
+.tuile .pastille{position:absolute;top:8px;right:8px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#d62839;color:#fff;
   font-size:13px;font-weight:700;line-height:22px;text-align:center;box-shadow:0 0 0 2px #fff}
 .tuile .nouveau{color:#d62839;font-weight:600;opacity:1}
 .tuile small:has(.nouveau){opacity:1}

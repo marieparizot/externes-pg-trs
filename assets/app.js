@@ -24,9 +24,17 @@
   function estMarie() { return norm(moi) === "marie" && !!codeMarie; }
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-  function d(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
-  function dateLongue(iso) { var x = d(iso); return JOURS[x.getDay()] + " " + x.getDate() + " " + MOIS[x.getMonth()] + " " + x.getFullYear(); }
-  function dateCourte(iso) { var x = d(iso); return JOURS[x.getDay()].slice(0, 3) + ". " + x.getDate() + " " + MOIS[x.getMonth()]; }
+  function versIso(s) {
+    s = String(s || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (!/\b\d{4}\b/.test(s)) return "";
+    var x = new Date(s);
+    if (isNaN(x.getTime())) return "";
+    return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+  }
+  function d(iso) { var p = String(iso || "").split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function dateLongue(iso) { var x = d(iso); return isNaN(x.getTime()) ? String(iso || "") : JOURS[x.getDay()] + " " + x.getDate() + " " + MOIS[x.getMonth()] + " " + x.getFullYear(); }
+  function dateCourte(iso) { var x = d(iso); return isNaN(x.getTime()) ? String(iso || "") : JOURS[x.getDay()].slice(0, 3) + ". " + x.getDate() + " " + MOIS[x.getMonth()]; }
   function aujourdhui() { var x = new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
   function quand(ts) {
     var x = new Date(ts), n = new Date(), m = Math.round((n - x) / 60000);
@@ -306,6 +314,7 @@
   function cleConsult(prenom, id) { return "consult|" + norm(prenom) + "|" + id; }
   function pageConsultations(arg) {
     var C = S.consultations, onglet = arg || (estMarie() ? "suivi" : "moi");
+    if (onglet === "suivi" && !estMarie()) onglet = "moi";
     var h = '<div class="onglets">' +
       (estMarie() ? '<button data-go="#consultations/suivi" class="' + (onglet === "suivi" ? "actif" : "") + '">Suivi</button><button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Vue externe</button>' : '<button data-go="#consultations/moi" class="' + (onglet === "moi" ? "actif" : "") + '">Mes consultations</button>') +
       '<button data-go="#consultations/planning" class="' + (onglet === "planning" ? "actif" : "") + '">Planning</button></div>';
@@ -320,15 +329,24 @@
     }
     if (onglet === "suivi" && estMarie()) {
       var parExterne = {};
-      Object.keys(etat.cases).forEach(function (k) { var p = k.split("|"); if (p[0] !== "consult") return; (parExterne[etat.cases[k].par || p[1]] = parExterne[etat.cases[k].par || p[1]] || {})[p[2]] = etat.cases[k].v; });
-      S.stage.prenoms.forEach(function (n) { if (!Object.keys(parExterne).some(function (k) { return norm(k) === norm(n); })) parExterne[n] = {}; });
-      var noms = Object.keys(parExterne).sort(function (a, b) { return a.localeCompare(b, "fr"); });
+      S.stage.prenoms.forEach(function (n) { parExterne[norm(n)] = { nom: n, m: {} }; });
+      Object.keys(etat.cases).forEach(function (k) {
+        var p = k.split("|"); if (p[0] !== "consult") return;
+        var cn = norm(p[1]);
+        if (!parExterne[cn]) parExterne[cn] = { nom: etat.cases[k].par || joli(p[1]), m: {} };
+        parExterne[cn].m[p[2]] = etat.cases[k].v;
+      });
+      var noms = Object.keys(parExterne).map(function (k) { return parExterne[k]; })
+        .sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr"); });
       h += '<div class="carte"><h3>Consultations suivies par chaque externe</h3>' + (noms.length ? "" : '<p class="doux">Aucune consultation cochée pour l\'instant.</p>') +
         '<p class="petit doux">Chaque externe coche ses consultations dans Consultations › Mes consultations (voir l\'onglet « Vue externe »). Touchez un prénom pour le détail.</p>' +
-        noms.map(function (n) {
-          var m = parExterne[n], nb = Object.keys(m).length;
-          return '<details class="bloc" style="box-shadow:none;border:1px solid var(--ligne);padding:0 12px"><summary>' + esc(n) + ' <span class="pastille vert">' + nb + " / " + C.medecins.length + "</span></summary><div>" +
-            C.medecins.map(function (med) { return '<div class="petit">' + (m[med.id] ? "✓ " : "· ") + esc(med.nom) + (m[med.id] && m[med.id] !== "✓" ? ' <span class="doux">— ' + esc(dateCourte(m[med.id])) + "</span>" : "") + "</div>"; }).join("") +
+        noms.map(function (e) {
+          var m = e.m, nb = C.medecins.filter(function (med) { return m[med.id]; }).length;
+          return '<details class="bloc" style="box-shadow:none;border:1px solid var(--ligne);padding:0 12px"><summary>' + esc(e.nom) + ' <span class="pastille vert">' + nb + " / " + C.medecins.length + "</span></summary><div>" +
+            C.medecins.map(function (med) {
+              var di = m[med.id] ? versIso(m[med.id]) : "";
+              return '<div class="petit">' + (m[med.id] ? "✓ " : "· ") + esc(med.nom) + (di ? ' <span class="doux">— ' + esc(dateCourte(di)) + "</span>" : "") + "</div>";
+            }).join("") +
             "</div></details>";
         }).join("") + "</div>";
       return h;
@@ -339,10 +357,10 @@
     h += '<div class="carte"><b>' + faits + " / " + C.medecins.length + ' consultations suivies</b><div class="barre"><i style="width:' + Math.round(100 * faits / C.medecins.length) + '%"></i></div>' +
       '<p class="petit doux">Cochez la case quand vous avez assisté à la consultation et indiquez la date.</p></div><div class="carte">' +
       C.medecins.map(function (m) {
-        var v = apercu ? null : etat.cases[cleConsult(moi, m.id)], val = v ? v.v : "";
+        var v = apercu ? null : etat.cases[cleConsult(moi, m.id)], val = v ? versIso(v.v) : "";
         return '<div class="medecin"><button class="coche' + (v ? " ok" : "") + '"' + (apercu ? " disabled" : "") + ' data-consult="' + m.id + '" aria-label="Consultation suivie">' + (v ? "✓" : "") + "</button>" +
           '<div class="nom"><b>' + esc(m.nom) + "</b><small>" + esc(m.jours) + "</small></div>" +
-          '<input type="date"' + (apercu ? " disabled" : "") + ' data-consult-date="' + m.id + '" value="' + (/^\d{4}-\d{2}-\d{2}$/.test(val) ? val : "") + '" min="2026-12-07" max="2027-02-21" aria-label="Date de la consultation"></div>';
+          '<input type="date"' + (apercu ? " disabled" : "") + ' data-consult-date="' + m.id + '" value="' + val + '" min="2026-12-07" max="2027-02-21" aria-label="Date de la consultation"></div>';
       }).join("") + '</div><div class="note">' + esc(C.note) + "</div>";
     return h;
   }
