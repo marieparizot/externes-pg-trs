@@ -189,8 +189,25 @@ textarea.champ{min-height:110px;resize:vertical}
 .prop.oubli{border-color:var(--vert);border-style:dashed}
 .correction{border-radius:12px;padding:12px;margin-top:10px;background:#f7f9fb;border:1px solid var(--ligne)}
 .score{font-weight:700}
-.source{font-size:.8rem;color:var(--doux);margin-top:8px;border-top:1px solid var(--ligne);padding-top:8px}
+.source{font-size:.8rem;color:var(--doux);margin-top:8px;border-top:1px solid var(--ligne);padding-top:8px;line-height:1.45}
 .etape{border-left:3px solid var(--accent-clair);padding-left:12px;margin:14px 0}
+.pastille.rang-b{font-size:.78rem}
+.pastille.rang-A{background:#e6f4ea;color:#146c2e}
+.pastille.rang-B{background:#e8eefb;color:#1d4ed8}
+.q-vignette{margin:10px 0 8px;line-height:1.5}
+.q-vignette-kfp{margin:10px 0 12px;padding:10px 12px;border-radius:12px;background:#fffbeb;border:1px solid #f3d19e;border-left:4px solid #b45309}
+.q-vignette-kfp b{display:block;font-size:.88rem;color:#92400e;margin-bottom:4px}
+.q-vignette-kfp p{margin:0;line-height:1.5}
+.q-contexte{margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid var(--ligne);font-size:.93rem;line-height:1.45}
+.q-stem{font-weight:650;margin:8px 0 10px;line-height:1.4}
+.q-fig{margin:10px 0;text-align:center}
+.q-fig img{max-width:100%;max-height:260px;border-radius:10px;border:1px solid var(--ligne);object-fit:contain}
+.q-fig figcaption{font-size:.78rem;color:var(--doux);font-style:italic;margin-top:4px}
+.expl-lignes{margin-top:8px}
+.expl-lignes p{margin:6px 0;font-size:.9rem;line-height:1.45}
+.expl-tag{font-weight:700}
+.expl-tag.ok{color:#15803d}
+.expl-tag.ko{color:#9f1239}
 
 /* ECOS */
 .garde{width:100%;border-collapse:collapse;font-size:.9rem}

@@ -581,16 +581,41 @@
     return noteQRM(rep || [], q.reponses, q.propositions.length);
   }
   function srcHtml(s) {
-    if (!s || !(s.chapitre || s.item || s.intitule || s.autre)) return "";
+    if (!s || !(s.chapitre || s.item || s.intitule || s.section || s.page || s.autre)) return "";
     var ch = s.chapitre && (window.COLLEGE || []).filter(function (c) { return c.n === +s.chapitre; })[0];
-    if (ch) return '<div class="source">' + esc(window.REF_COLLEGE) + ' — <a href="#college/' + ch.n + '"><b>Chapitre ' + ch.n + " : " + esc(ch.titre) + "</b></a> (" + esc(ch.items) + ")" + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
-    return '<div class="source">' + esc(window.REF_COLLEGE) + (s.item ? " — <b>Item " + esc(s.item) + "</b>" : "") + (s.intitule ? " : " + esc(s.intitule) : "") + (s.page ? ", p. " + esc(s.page) : "") + (s.autre ? "<br>Voir aussi : " + esc(s.autre) : "") + "</div>";
+    var h = '<div class="source"><b>Référence :</b> ' + esc(window.REF_COLLEGE);
+    if (ch) h += ' — <a href="#college/' + ch.n + '"><b>Chapitre ' + ch.n + " : " + esc(ch.titre) + "</b></a> (" + esc(ch.items) + ")";
+    else {
+      if (s.item) h += " — <b>Item " + esc(s.item) + "</b>";
+      if (s.intitule) h += " : " + esc(s.intitule);
+    }
+    if (s.section) h += "<br>Section : " + esc(s.section);
+    if (s.page) h += "<br>Pages du PDF Collège 9e éd. : p. " + esc(s.page);
+    if (s.autre) h += "<br>Voir aussi : " + esc(s.autre);
+    return h + "</div>";
+  }
+  function formatExpl(txt) {
+    var lignes = String(txt || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lignes.length) return "";
+    return '<div class="expl-lignes">' + lignes.map(function (l) {
+      var m = l.match(/^([A-H](?:,\s*[A-H])*\s*\((Valide|Valides|Fausse|Fausses)\)\s*:)\s*(.*)$/);
+      if (m) {
+        var ok = m[2].indexOf("Valide") === 0;
+        return '<p class="expl-item"><span class="expl-tag ' + (ok ? "ok" : "ko") + '">' + esc(m[1]) + "</span> " + esc(m[3]) + "</p>";
+      }
+      return "<p>" + esc(l) + "</p>";
+    }).join("") + "</div>";
+  }
+  function imgQuiz(o) {
+    if (!o || !o.image) return "";
+    return '<figure class="q-fig"><img src="' + esc(o.image) + '" alt="' + esc(o.legende || "Illustration clinique") + '">' +
+      (o.legende ? "<figcaption>" + esc(o.legende) + "</figcaption>" : "") + "</figure>";
   }
   function blocQuestion(q, rep, valide, prefixe) {
     var h = "";
     if (q.type === "QROC") {
-      h += '<input class="champ" data-qroc="' + prefixe + '" placeholder="Votre réponse" value="' + esc(rep || "") + '"' + (valide ? " disabled" : "") + ">";
-      if (valide) h += '<div class="correction"><span class="score">' + (noteQROC(rep, q.accepte) ? "Juste" : "Réponse attendue") + "</span> : " + esc(q.reponseAffichee) + "<p>" + esc(q.explication) + "</p></div>";
+      h += '<input class="champ" data-qroc="' + prefixe + '" placeholder="Votre réponse (1 à 3 mots)" value="' + esc(rep || "") + '"' + (valide ? " disabled" : "") + ">";
+      if (valide) h += '<div class="correction"><span class="score">' + (noteQROC(rep, q.accepte) ? "Juste" : "Réponse attendue") + "</span> : <b>" + esc(q.reponseAffichee) + "</b>" + formatExpl(q.explication) + "</div>";
       return h;
     }
     var choisis = rep || [];
@@ -602,18 +627,19 @@
     }).join("");
     if (valide) {
       var n = q.type === "QRU" ? (choisis[0] === q.reponses[0] ? 1 : 0) : noteQRM(choisis, q.reponses, q.propositions.length);
-      h += '<div class="correction"><span class="score">' + "Note : " + String(n).replace(".", ",") + " / 1</span> — réponse" + (q.reponses.length > 1 ? "s" : "") + " : " + q.reponses.map(function (i) { return "ABCDEFGH"[i]; }).join(", ") + "<p>" + esc(q.explication) + "</p></div>";
+      h += '<div class="correction"><span class="score">' + "Note : " + String(n).replace(".", ",") + " / 1</span> — réponse" + (q.reponses.length > 1 ? "s attendues" : " attendue") + " : <b>" + q.reponses.map(function (i) { return "ABCDEFGH"[i]; }).join(", ") + "</b>" + formatExpl(q.explication) + "</div>";
     }
     return h;
   }
+  function badgeRang(r) { return r ? '<span class="pastille rang-b rang-' + esc(r) + '">Rang ' + esc(r) + "</span>" : ""; }
   function pageQuiz() {
     if (!quiz.liste.length && quiz.type === "Tous" && quiz.theme === "Tous") filtrerQuiz();
     var themes = ["Tous"].concat(Q.map(function (q) { return q.theme; }).filter(function (t, i, a) { return a.indexOf(t) === i; }).sort());
     var faits = Object.keys(quiz.scores).length, somme = Object.keys(quiz.scores).reduce(function (s, k) { return s + quiz.scores[k]; }, 0);
     var h = '<div class="filtres">' + ["Tous", "QRU", "QRM", "QROC", "KFP"].map(function (t) { return '<button class="chip' + (quiz.type === t ? " actif" : "") + '" data-qtype="' + t + '">' + t + "</button>"; }).join("") + "</div>" +
       '<select class="champ" id="q-theme" style="margin-bottom:10px">' + themes.map(function (t) { return "<option" + (t === quiz.theme ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" +
-      '<p class="petit doux">' + Q.length + " questions · vous avez répondu à " + faits + (faits ? " (moyenne " + (Math.round(100 * somme / faits) / 10).toString().replace(".", ",") + "/10)" : "") +
-      '. QRM notées comme à l\'EDN : 0 discordance = 1 ; 1 = 0,5 ; 2 = 0,2 ; ≥ 3 = 0.</p>';
+      '<p class="petit doux">' + Q.length + " cas &amp; questions (format UNESS · Rangs A et B) · vous avez répondu à " + faits + (faits ? " (moyenne " + (Math.round(100 * somme / faits) / 10).toString().replace(".", ",") + "/10)" : "") +
+      ". QRM notées comme à l'EDN : 0 discordance = 1 ; 1 = 0,5 ; 2 = 0,2 ; ≥ 3 = 0.</p>";
     var admin = estMarie();
     if (admin) h += '<div class="ligne-flex" style="margin-bottom:10px"><button class="btn sec" data-act="q-nouvelle">＋ Nouvelle question</button></div>';
     var fin = admin && QSUPPR.length ? '<details class="bloc"><summary>Questions supprimées (' + QSUPPR.length + ")</summary><div>" + QSUPPR.map(function (q) {
@@ -621,13 +647,18 @@
     }).join("") + "</div></details>" : "";
     if (!quiz.liste.length) return h + '<p class="doux">Aucune question pour ce filtre.</p>' + fin;
     var q = quiz.liste[quiz.idx];
-    h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">n° ' + NUM[q.id] + " · " + q.type + '</span><span class="petit doux">' + (quiz.idx + 1) + " / " + quiz.liste.length + " · " + esc(q.theme) + "</span></div>" +
+    var itemTxt = q.source && q.source.item ? " · Item " + esc(String(q.source.item)) : "";
+    h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><span class="ligne-flex" style="gap:6px"><span class="pastille">n° ' + NUM[q.id] + " · " + q.type + "</span>" + (q.type !== "KFP" ? badgeRang(q.rang) : "") + '</span><span class="petit doux">' + (quiz.idx + 1) + " / " + quiz.liste.length + " · " + esc(q.theme) + itemTxt + "</span></div>" +
       (admin ? '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">' + (QMODIF[q.id] ? "Question " + QMODIF[q.id] + " sur le site" : "") + '</span><button class="btn discret" data-qmodif="' + esc(q.id) + '">Modifier</button></div>' : "");
     if (q.type === "KFP") {
-      h += '<p style="margin-top:10px"><b>Vignette :</b> ' + esc(q.vignette) + "</p>";
+      h += '<div class="q-vignette-kfp"><b>Vignette clinique</b><p>' + esc(q.vignette) + "</p>" + imgQuiz(q) + "</div>";
       for (var e = 0; e <= quiz.etape && e < q.etapes.length; e++) {
         var et = q.etapes[e], st = quiz.kfp[e] || { rep: null, valide: false };
-        h += '<div class="etape"><b>Question ' + (e + 1) + " (" + et.type + ") :</b> " + esc(et.question) + blocQuestion(et, st.rep, st.valide, "k" + e) +
+        h += '<div class="etape"><div class="ligne-flex" style="gap:6px;margin-bottom:6px"><b>Question ' + (e + 1) + " (" + et.type + ")</b>" + badgeRang(et.rang) + "</div>" +
+          (et.contexte ? '<p class="q-contexte">' + esc(et.contexte) + "</p>" : "") +
+          imgQuiz(et) +
+          '<p class="q-stem">' + esc(et.question) + "</p>" +
+          blocQuestion(et, st.rep, st.valide, "k" + e) +
           (!st.valide ? '<button class="btn" style="margin-top:8px" data-valider="k' + e + '">Valider</button>' : "") + "</div>";
       }
       var fini = quiz.kfp[q.etapes.length - 1] && quiz.kfp[q.etapes.length - 1].valide;
@@ -637,7 +668,8 @@
         h += '<div class="correction"><span class="score">Score du KFP : ' + String(Math.round(tot * 10) / 10).replace(".", ",") + " / " + q.etapes.length + "</span></div>" + srcHtml(q.source);
       }
     } else {
-      h += '<p style="margin-top:10px">' + esc(q.enonce) + "</p>" + (q.type === "QRM" ? '<p class="petit doux">Une ou plusieurs réponses exactes.</p>' : "") +
+      h += '<p class="q-vignette">' + esc(q.enonce) + "</p>" + imgQuiz(q) +
+        (q.question ? '<p class="q-stem">' + esc(q.question) + "</p>" : (q.type === "QRM" ? '<p class="petit doux">Plusieurs réponses attendues.</p>' : "")) +
         blocQuestion(q, quiz.rep, quiz.valide, "q") +
         (!quiz.valide ? '<button class="btn" style="margin-top:8px" data-valider="q">Valider</button>' : srcHtml(q.source));
     }
@@ -707,28 +739,33 @@
     var h = '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><span class="pastille">' + (edition.nouveau ? "Nouvelle question" : "n° " + NUM[edition.id]) + "</span>" +
       (QMODIF[edition.id] ? '<span class="petit doux">' + (QMODIF[edition.id] === "modifiée" ? "déjà modifiée sur le site" : "ajoutée sur le site") + "</span>" : "") + "</div>" +
       edTitre("Type") + edType("", q.type, true) +
+      (q.type !== "KFP" ? edTitre("Rang R2C", "(A ou B)") + '<select class="champ" data-f="rang">' + ["", "A", "B"].map(function (r) { return '<option value="' + r + '"' + ((q.rang || "") === r ? " selected" : "") + ">" + (r ? "Rang " + r : "Non précisé") + "</option>"; }).join("") + "</select>" : "") +
       edTitre("Thème") + '<input class="champ" list="ed-themes" data-f="theme" value="' + esc(q.theme) + '" placeholder="Ex. : Infectiologie"><datalist id="ed-themes">' + themes.map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + "</datalist>";
     if (q.type === "KFP") {
-      h += edTitre("Vignette clinique", "(sans nom réel de patient)") + edZone("vignette", q.vignette, { rows: 5 }) + "</div>";
+      h += edTitre("Vignette clinique commune", "(sans nom réel de patient)") + edZone("vignette", q.vignette, { rows: 5 }) + "</div>";
       q.etapes.forEach(function (et, e) {
         var p = "etapes." + e + ".";
         h += '<div class="carte"><div class="ligne-flex" style="justify-content:space-between"><b>Question ' + (e + 1) + " du cas</b>" +
           (q.etapes.length > 1 ? '<button class="btn discret" data-ed="etape-suppr" data-i="' + e + '">Supprimer</button>' : "") + "</div>" +
           edTitre("Type") + edType("etapes." + e, et.type, false) +
+          edTitre("Rang R2C", "(A ou B)") + '<select class="champ" data-f="' + p + 'rang">' + ["", "A", "B"].map(function (r) { return '<option value="' + r + '"' + ((et.rang || "") === r ? " selected" : "") + ">" + (r ? "Rang " + r : "Non précisé") + "</option>"; }).join("") + "</select>" +
+          edTitre("Évolution clinique de l'étape", "(facultatif)") + edZone(p + "contexte", et.contexte || "", { rows: 2 }) +
           edTitre("Question") + edZone(p + "question", et.question, { rows: 2 }) +
           edReponses(et, p) +
-          edTitre("Explication", "(affichée après la réponse)") + edZone(p + "explication", et.explication, { rows: 4 }) + "</div>";
+          edTitre("Explication", "(affichée après la réponse — une ligne par proposition A–E)") + edZone(p + "explication", et.explication, { rows: 5 }) + "</div>";
       });
       h += '<button class="btn sec plein" data-ed="etape-ajout" style="margin-bottom:12px">＋ Ajouter une question au cas</button><div class="carte">';
     } else {
-      h += edTitre("Énoncé", "(sans nom réel de patient)") + edZone("enonce", q.enonce, { rows: 5 }) +
+      h += edTitre("Vignette clinique / Énoncé", "(sans nom réel de patient)") + edZone("enonce", q.enonce, { rows: 5 }) +
+        edTitre("Question posée", "(facultatif, affichée en gras sous la vignette)") + edZone("question", q.question || "", { rows: 2 }) +
         edReponses(q, "") +
-        edTitre("Explication", "(affichée après la réponse)") + edZone("explication", q.explication, { rows: 5 });
+        edTitre("Explication", "(affichée après la réponse — une ligne par proposition A–E)") + edZone("explication", q.explication, { rows: 5 });
     }
     var s = q.source || {};
     h += edTitre("Source (Collège de pédiatrie, 9e éd.)") +
-      '<div class="ed-source">' + edLigne("source.chapitre", s.chapitre, "Chapitre n°") + edLigne("source.item", s.item, "Item n°") + edLigne("source.page", s.page, "Page") + "</div>" +
-      edLigne("source.intitule", s.intitule, "Intitulé de l'item") +
+      '<div class="ed-source">' + edLigne("source.chapitre", s.chapitre, "Chapitre n°") + edLigne("source.item", s.item, "Item n°") + edLigne("source.page", s.page, "Pages PDF") + "</div>" +
+      edLigne("source.section", s.section, "Section du Collège") +
+      '<div style="margin-top:6px">' + edLigne("source.intitule", s.intitule, "Intitulé de l'item") + "</div>" +
       '<div style="margin-top:6px">' + edLigne("source.autre", s.autre, "Voir aussi (recommandation, article…)") + "</div></div>" +
       '<button class="btn plein" data-ed="enregistrer">Enregistrer</button>' +
       '<p class="petit doux" style="text-align:center">La question est mise à jour pour tous les externes dès l\'enregistrement.</p>' +
@@ -759,22 +796,26 @@
     var q = copie(edition.q), err = "";
     q.theme = String(q.theme || "").trim();
     if (!q.theme) err = "Indiquez un thème.";
+    q.rang = String(q.rang || "").trim(); if (!q.rang) delete q.rang;
     if (q.type === "KFP") {
-      q.vignette = String(q.vignette || "").trim(); delete q.enonce; delete q.explication;
+      q.vignette = String(q.vignette || "").trim(); delete q.enonce; delete q.question; delete q.explication;
       if (!err && !q.vignette) err = "La vignette est vide.";
       q.etapes.forEach(function (et, e) {
         et.question = String(et.question || "").trim();
+        et.contexte = String(et.contexte || "").trim(); if (!et.contexte) delete et.contexte;
+        et.rang = String(et.rang || "").trim(); if (!et.rang) delete et.rang;
         if (!err && !et.question) err = "Question " + (e + 1) + " du cas : le texte est vide.";
         if (!err) err = nettoyerBloc(et, "Question " + (e + 1) + " du cas");
       });
     } else {
       q.enonce = String(q.enonce || "").trim(); delete q.vignette; delete q.etapes;
+      q.question = String(q.question || "").trim(); if (!q.question) delete q.question;
       if (!err && !q.enonce) err = "L'énoncé est vide.";
       if (!err) err = nettoyerBloc(q, "Propositions");
     }
     if (err) { toast(err); return; }
     var s = q.source || {};
-    ["chapitre", "item", "page", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
+    ["chapitre", "item", "section", "page", "intitule", "autre"].forEach(function (k) { s[k] = String(s[k] == null ? "" : s[k]).trim(); if (!s[k]) delete s[k]; });
     if (s.item && /^\d+$/.test(s.item)) s.item = +s.item;
     if (s.chapitre && /^\d+$/.test(s.chapitre)) s.chapitre = +s.chapitre;
     if (Object.keys(s).length) q.source = s; else delete q.source;
@@ -1059,6 +1100,7 @@
     if (t.id === "q-theme") { quiz.theme = t.value; filtrerQuiz(); rendre(); }
     if (editionE && t.dataset.fe === "origine") editionE.g.origine = t.value;
     if (edition && t.dataset.edtype != null) changerType(t.dataset.edtype, t.value);
+    if (edition && t.dataset.f) poserChemin(edition.q, t.dataset.f, t.dataset.lignes ? t.value.split("\n") : t.value);
     if (edition && t.dataset.juste) {
       var pj = t.dataset.juste.split("|"), bj = lireChemin(edition.q, pj[0].replace(/\.$/, "")), ij = +pj[1];
       if (bj.type === "QRU") bj.reponses = t.checked ? [ij] : [];
