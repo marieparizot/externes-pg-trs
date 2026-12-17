@@ -175,6 +175,12 @@ textarea.champ{min-height:110px;resize:vertical}
 .msg .corps{white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;margin-top:3px}
 .msg.marie{border-left:4px solid var(--rose)}
 .lien-suppr{border:0;background:none;color:var(--doux);font-size:.8rem;cursor:pointer;padding:0}
+.fil-item{display:block;text-decoration:none;color:inherit;transition:background .12s}
+.fil-item:active{background:var(--bg)}
+.fil-item.fil-neuf{border-left:4px solid var(--accent)}
+.fil-apercu{margin-top:4px;color:var(--texte);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.fil-pied{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:.8rem;color:var(--doux)}
+.fil-rep{color:var(--accent-fonce);font-weight:600}
 
 /* Quiz */
 .filtres{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}

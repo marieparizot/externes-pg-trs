@@ -60,7 +60,7 @@
       fetch(API + "?action=etat&cle=" + encodeURIComponent(window.CLE_SITE || "") + "&t=" + Date.now()).then(function (r) { return r.json(); });
     return base
       .then(function (r) { if (r.ok) enregistrer(r); })
-      .then(function () { if (estMarie()) return envoyer({ action: "lirePrives", code: codeMarie }).then(function (r) { if (r && r.ok) prives = r.messages || []; }); })
+      .then(function () { if (moi) return envoyer({ action: "lirePrives", prenom: moi, code: codeMarie }).then(function (r) { if (r && r.ok) prives = r.messages || []; }); })
       .then(majBadgeIcone)
       .catch(function () { toast("Hors connexion : affichage des dernières données"); });
   }
@@ -97,13 +97,23 @@
       } else if (c.action === "murSuppr") {
         x.mur = x.mur.filter(function (m) { return !(m.id === c.id && (admin || norm(m.prenom) === norm(prenom))); });
       } else if (c.action === "prive") {
-        x.prives.push({ prenom: prenom, texte: c.texte, ts: Date.now() }); this.ecrire(x); return { ok: true };
+        var fil = admin ? String(c.a || prenom).trim() : prenom;
+        if (!fil || !String(c.texte || "").trim()) return { ok: false, erreur: "Message vide" };
+        if (admin && norm(fil) === "marie") return { ok: false, erreur: "Destinataire manquant" };
+        if (!admin && norm(fil) === "marie") return { ok: false, erreur: "Code Marie requis" };
+        x.prives.push({ prenom: fil, de: admin ? "Marie" : fil, texte: String(c.texte).slice(0, 3000), ts: Date.now() });
+        this.ecrire(x); return this.post({ action: "lirePrives", prenom: prenom, code: c.code });
       } else if (c.action === "quizSet" || c.action === "ecosSet") {
         var col = c.action === "quizSet" ? "quiz" : "ecos"; x[col] = x[col] || {};
         if (c.retablir) delete x[col][c.id];
         else x[col][c.id] = { q: c.supprimer ? null : Object.assign({}, c.question, { id: c.id }), cree: (x[col][c.id] || {}).cree || Date.now() };
       } else if (c.action === "lirePrives") {
-        return { ok: true, messages: x.prives.slice().sort(function (a, b) { return b.ts - a.ts; }) };
+        var moiN = norm(prenom);
+        if (!admin && (!moiN || moiN === "marie")) return { ok: false, erreur: "Code incorrect" };
+        var msgs = x.prives.map(function (m) { return Object.assign({ de: m.prenom }, m); })
+          .filter(function (m) { return admin || norm(m.prenom) === moiN; })
+          .sort(function (a, b) { return b.ts - a.ts; });
+        return { ok: true, messages: msgs };
       }
       this.ecrire(x); return this.etat();
     }
@@ -111,15 +121,30 @@
 
   /* ---------------- notifications : messages non lus ---------------- */
   /* « vu » = horodatage du message le plus récent déjà affiché, par messagerie (mémorisé sur l'appareil). */
-  var vu = LS.get("vu", { mur: 0, prives: 0 }), vuAvant = { mur: vu.mur, prives: vu.prives };
+  var vu = LS.get("vu", { mur: 0, prives: 0 }), vuAvant = { mur: vu.mur, prives: vu.prives, fils: Object.assign({}, vu.fils) };
+  function auteurPrive(m) { return (m && (m.de || m.prenom)) || ""; }
+  function estDeMoiPrive(m) { return estMarie() ? norm(auteurPrive(m)) === "marie" : norm(auteurPrive(m)) !== "marie"; }
+  function vuFil(cle) { return Math.max(vu.prives || 0, (vu.fils && vu.fils[cle]) || 0); }
+  function vuFilAvant(cle) { return Math.max(vuAvant.prives || 0, (vuAvant.fils && vuAvant.fils[cle]) || 0); }
   function nonLusMur() { return (etat.mur || []).filter(function (m) { return m.ts > vu.mur && norm(m.prenom) !== norm(moi); }).length; }
-  function nonLusPrives() { return (prives || []).filter(function (m) { return m.ts > vu.prives; }).length; }
+  function nonLusPrives(cle) {
+    return (prives || []).filter(function (m) {
+      if (estDeMoiPrive(m)) return false;
+      var k = norm(m.prenom);
+      return (!cle || k === cle) && m.ts > vuFil(k);
+    }).length;
+  }
   function marquerLu(quoi, liste) {
     var max = (liste || []).reduce(function (a, m) { return Math.max(a, m.ts || 0); }, 0);
     if (max > vu[quoi]) { vu[quoi] = max; LS.set("vu", vu); majBadgeIcone(); }
   }
+  function marquerFilLu(cle, liste) {
+    var max = (liste || []).reduce(function (a, m) { return Math.max(a, m.ts || 0); }, 0);
+    if (!vu.fils) vu.fils = {};
+    if (max > vuFil(cle)) { vu.fils[cle] = max; LS.set("vu", vu); majBadgeIcone(); }
+  }
   function majBadgeIcone() {
-    var n = nonLusMur() + (estMarie() ? nonLusPrives() : 0);
+    var n = nonLusMur() + nonLusPrives();
     try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) {}
   }
 
@@ -148,7 +173,7 @@
     clearInterval(minuterieMur);
     if (!moi) return pageConnexion();
     var r = route(), p = PAGES[r.page] || PAGES[""];
-    if (rendre.derniere !== location.hash) vuAvant = { mur: vu.mur, prives: vu.prives };
+    if (rendre.derniere !== location.hash) vuAvant = { mur: vu.mur, prives: vu.prives, fils: Object.assign({}, vu.fils) };
     var html =
       '<header class="entete"><div class="entete-ligne">' +
       (r.page ? '<button class="retour" data-act="retour" aria-label="Retour">‹</button>' : '<img class="logo-mini" src="assets/icon.svg" alt="">') +
@@ -161,7 +186,8 @@
     rendre.derniere = location.hash;
     if (!memePage) window.scrollTo(0, 0); else window.scrollTo(0, y);
     if (r.page === "") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "") rendre(); }); }, 60000);
-    if (r.page === "mur") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "mur" && !document.activeElement.matches("textarea")) rendre(); }); }, 30000);
+    if (r.page === "mur") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "mur" && !(document.activeElement && document.activeElement.matches("textarea"))) rendre(); }); }, 30000);
+    if (r.page === "marie") minuterieMur = setInterval(function () { charger().then(function () { if (route().page === "marie" && !(document.activeElement && document.activeElement.matches("textarea,input,select"))) rendre(); }); }, 30000);
   }
   window.addEventListener("hashchange", rendre);
 
@@ -225,7 +251,7 @@
         (navigator.share ? '<button class="btn sec" data-act="lien-partager">Envoyer…</button>' : "") + "</div></div>" : "") +
       (pc ? '<a class="prochain" style="display:block;text-decoration:none" href="#cours">Prochain cours : <b>' + esc(pc.theme) + "</b> — " + esc(dateCourte(pc.date)) + " à " + esc(pc.heure) + " (" + esc(pc.intervenant) + ")</a>" : "") +
       '<div class="tuiles">' + TUILES.map(function (t, i) {
-        var n = t[0] === "mur" ? nonLusMur() : (t[0] === "marie" && estMarie() ? nonLusPrives() : 0);
+        var n = t[0] === "mur" ? nonLusMur() : (t[0] === "marie" ? nonLusPrives() : 0);
         return '<a class="tuile t' + i + '" href="#' + t[0] + '">' + (n ? '<span class="pastille" aria-label="' + n + ' nouveau(x) message(s)">' + (n > 9 ? "9+" : n) + "</span>" : "") +
           "<b>" + t[1] + "</b><small>" + (n ? '<span class="nouveau">' + n + " nouveau" + (n > 1 ? "x" : "") + " message" + (n > 1 ? "s" : "") + "</span>" : t[2]) + "</small></a>";
       }).join("") + "</div>";
@@ -526,17 +552,90 @@
   }
 
   /* ---------------- message à Marie ---------------- */
-  function pageMarie() {
+  var privesEnCours = false;
+  function chargerPrives() {
+    if (privesEnCours || !moi) return;
+    privesEnCours = true;
+    envoyer({ action: "lirePrives", prenom: moi, code: codeMarie }).then(function (r) {
+      privesEnCours = false;
+      prives = (r && r.messages) || prives || [];
+      majBadgeIcone();
+      rendre();
+    });
+  }
+  function rendreMessagesPrives(cle, liste) {
+    var trie = liste.slice().sort(function (a, b) { return a.ts - b.ts; });
+    marquerFilLu(cle, trie);
+    var avant = vuFilAvant(cle);
+    return trie.map(function (m) {
+      var aut = auteurPrive(m), deMarie = norm(aut) === "marie";
+      var neuf = !estDeMoiPrive(m) && m.ts > avant;
+      return '<div class="msg' + (deMarie ? " marie" : "") + '"><div class="qui"><span><b>' + esc(aut) + "</b> · " + esc(quand(m.ts)) +
+        (neuf ? ' <span class="etiq-neuf">Nouveau</span>' : "") + '</span></div><div class="corps">' + esc(m.texte) + "</div></div>";
+    }).join("");
+  }
+  function nomDepuisCle(cle, brut) {
+    var m = (prives || []).find(function (x) { return norm(x.prenom) === cle; });
+    if (m) return m.prenom;
+    var p = (S.stage.prenoms || []).find(function (x) { return norm(x) === cle; });
+    return p || joli(brut || cle);
+  }
+  function pageMarie(arg) {
+    if (prives === null) { chargerPrives(); return '<p class="doux">Chargement des messages…</p>'; }
     if (estMarie()) {
-      if (prives === null) { envoyer({ action: "lirePrives", code: codeMarie }).then(function (r) { prives = (r && r.messages) || []; rendre(); }); return '<p class="doux">Chargement des messages…</p>'; }
-      return '<div class="info">Messages privés reçus des externes (vous les recevez aussi par mail sur la Gmail propriétaire de la Google Sheet).</div>' +
-        '<button class="btn sec" data-act="recharger-prives" style="margin-bottom:10px">Actualiser</button>' +
-        (marquerLu("prives", prives), "") +
-        (prives.length ? prives.map(function (m) { return '<div class="msg"><div class="qui"><span><b>' + esc(m.prenom) + "</b> · " + esc(quand(m.ts)) + (m.ts > vuAvant.prives ? ' <span class="etiq-neuf">Nouveau</span>' : "") + '</span></div><div class="corps">' + esc(m.texte) + "</div></div>"; }).join("") : '<p class="doux">Aucun message.</p>');
+      var brut = "";
+      if (arg) { try { brut = decodeURIComponent(arg); } catch (e) { brut = arg; } }
+      var cle = norm(brut);
+      if (cle && cle !== "marie") {
+        var nom = nomDepuisCle(cle, brut);
+        var msgs = prives.filter(function (m) { return norm(m.prenom) === cle; });
+        return '<div class="ligne-flex" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">' + esc(nom) + '</h2>' +
+          '<button class="btn sec" data-act="recharger-prives">Actualiser</button></div>' +
+          (msgs.length ? rendreMessagesPrives(cle, msgs) : '<p class="doux">Aucun message dans cette conversation pour l\'instant.</p>') +
+          '<form id="f-marie" class="carte" data-dest="' + esc(nom) + '">' +
+          '<textarea class="champ" id="t-marie" maxlength="3000" placeholder="' + esc((msgs.length ? "Répondre à " : "Écrire à ") + nom + "…") + '" required></textarea>' +
+          '<div class="ligne-flex" style="justify-content:space-between;margin-top:8px"><span class="petit doux">Visible par ' + esc(nom) + ' dans « Écrire à Marie »</span><button class="btn">Envoyer</button></div></form>';
+      }
+      var parCle = {};
+      prives.forEach(function (m) {
+        var k = norm(m.prenom); if (!k || k === "marie") return;
+        if (!parCle[k]) parCle[k] = { cle: k, nom: m.prenom, msgs: [] };
+        parCle[k].msgs.push(m);
+      });
+      var fils = Object.keys(parCle).map(function (k) {
+        var g = parCle[k];
+        g.msgs.sort(function (a, b) { return b.ts - a.ts; });
+        g.dernier = g.msgs[0];
+        g.nl = nonLusPrives(k);
+        return g;
+      }).sort(function (a, b) { return b.dernier.ts - a.dernier.ts; });
+      var noms = {};
+      (S.stage.prenoms || []).forEach(function (p) { noms[norm(p)] = p; });
+      fils.forEach(function (g) { if (!noms[g.cle]) noms[g.cle] = g.nom; });
+      var opts = Object.keys(noms).sort(function (a, b) { return noms[a].localeCompare(noms[b], "fr"); })
+        .map(function (k) { return '<option value="' + esc(noms[k]) + '">'; }).join("");
+      return '<div class="info">Messages privés avec les externes (vous les recevez aussi par mail). Touchez une conversation pour lire et répondre.</div>' +
+        '<div class="ligne-flex" style="margin-bottom:10px"><button class="btn sec" data-act="recharger-prives">Actualiser</button></div>' +
+        (fils.length ? fils.map(function (g) {
+          var pref = norm(auteurPrive(g.dernier)) === "marie" ? "Vous : " : "";
+          var nb = g.msgs.length + " message" + (g.msgs.length > 1 ? "s" : "");
+          return '<a class="msg fil-item' + (g.nl ? " fil-neuf" : "") + '" href="#marie/' + encodeURIComponent(g.nom) + '">' +
+            '<div class="qui"><span><b>' + esc(g.nom) + "</b>" +
+            (g.nl ? ' <span class="etiq-neuf">' + g.nl + " nouveau" + (g.nl > 1 ? "x" : "") + "</span>" : "") +
+            "</span><span>" + esc(quand(g.dernier.ts)) + "</span></div>" +
+            '<div class="fil-apercu">' + esc(pref + g.dernier.texte) + "</div>" +
+            '<div class="fil-pied"><span>' + nb + '</span><span class="fil-rep">Répondre →</span></div></a>';
+        }).join("") : '<p class="doux">Aucun message reçu pour l\'instant.</p>') +
+        '<form id="f-marie-nouveau" class="carte"><h3>Écrire à quelqu\'un</h3>' +
+        '<div class="ligne-flex"><input class="champ" id="marie-dest" list="dl-prenoms" placeholder="Prénom (externe, interne, médecin)" maxlength="40" style="flex:1;min-width:160px" required>' +
+        '<datalist id="dl-prenoms">' + opts + '</datalist><button class="btn sec">Ouvrir</button></div></form>';
     }
+    var monCle = norm(moi);
+    var mesMsgs = prives.filter(function (m) { return norm(m.prenom) === monCle; });
     return '<div class="carte" style="display:flex;gap:12px;align-items:center"><img src="assets/img/nouveau-ne-examen.jpg" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover"><div><b>Marie Parizot</b><br><span class="petit doux">CCA — équipe mobile d\'infectiologie pédiatrique et pédiatrie générale</span></div></div>' +
-      '<form id="f-marie" class="carte"><p class="petit doux">Seule Marie lira ce message (absence, question, difficulté…). N\'y mettez aucune donnée patient identifiante.</p>' +
-      '<textarea class="champ" id="t-marie" maxlength="3000" placeholder="Votre message pour Marie" required></textarea>' +
+      (mesMsgs.length ? '<div class="ligne-flex" style="margin-bottom:10px"><button class="btn sec" data-act="recharger-prives">Actualiser</button></div>' + rendreMessagesPrives(monCle, mesMsgs) : "") +
+      '<form id="f-marie" class="carte"><p class="petit doux">Échange privé avec Marie (absence, question, difficulté…). Ses réponses apparaîtront ici. N\'y mettez aucune donnée patient identifiante.</p>' +
+      '<textarea class="champ" id="t-marie" maxlength="3000" placeholder="' + (mesMsgs.length ? "Répondre à Marie…" : "Votre message pour Marie") + '" required></textarea>' +
       '<button class="btn plein" style="margin-top:10px">Envoyer à Marie</button></form>';
   }
 
@@ -1012,7 +1111,7 @@
     var b = ev.target.closest("button,[data-go]"); if (!b) return;
     var ds = b.dataset;
     if (ds.go) { location.hash = ds.go; return; }
-    if (ds.act === "retour") { var r = route(); location.hash = r.page === "college" && r.arg ? "#college" : r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : r.page === "ecosedit" ? (E.some(function (x) { return x.id === r.arg; }) ? "#ecos/" + r.arg : "#arc/grilles") : "#"; return; }
+    if (ds.act === "retour") { var r = route(); location.hash = r.page === "college" && r.arg ? "#college" : r.page === "ecos" ? "#arc/grilles" : r.page === "quizedit" ? "#quiz" : r.page === "ecosedit" ? (E.some(function (x) { return x.id === r.arg; }) ? "#ecos/" + r.arg : "#arc/grilles") : r.page === "marie" && r.arg ? "#marie" : "#"; return; }
     if (ds.ede) { actionEditionE(ds.ede, ds); return; }
     if (ds.emodif) { editionE = null; location.hash = "#ecosedit/" + ds.emodif; return; }
     if (ds.act === "e-nouvelle") { editionE = nouvelleEditionE("nouveau"); location.hash = "#ecosedit/" + editionE.id; return; }
@@ -1022,7 +1121,7 @@
     if (ds.act === "q-nouvelle") { edition = nouvelleEdition("nouveau"); location.hash = "#quizedit/" + edition.id; return; }
     if (ds.qretablir) { var idr = ds.qretablir; envoyer({ action: "quizSet", code: codeMarie, id: idr, retablir: true }).then(function (r) { if (r.ok) { toast("Question rétablie"); montrerQuestion(idr); } }); return; }
     if (ds.act === "moi") { location.hash = "#credits"; return; }
-    if (ds.act === "deconnexion") { if (confirm("Se déconnecter de ce téléphone ?")) { moi = ""; codeMarie = ""; LS.del("prenom"); LS.del("code"); prives = null; location.hash = ""; rendre(); } return; }
+    if (ds.act === "deconnexion") { if (confirm("Se déconnecter de ce téléphone ?")) { moi = ""; codeMarie = ""; LS.del("prenom"); LS.del("code"); prives = null; privesEnCours = false; location.hash = ""; rendre(); } return; }
     if (ds.act === "imprimer") { window.print(); return; }
     if (ds.act === "lien-copier") {
       var l = lienExternes();
@@ -1034,7 +1133,7 @@
       navigator.share({ title: "Site des externes PG TRS", text: "Le site des externes de pédiatrie générale (Trousseau) :", url: lienExternes() }).catch(function () {});
       return;
     }
-    if (ds.act === "recharger-prives") { prives = null; rendre(); return; }
+    if (ds.act === "recharger-prives") { chargerPrives(); return; }
 
     if (ds.slot) {
       var cle = ds.slot, v = etat.cases[cle], nom = v ? v.v : "";
@@ -1124,11 +1223,21 @@
     }
     if (f.id === "f-marie") {
       ev.preventDefault(); var m = document.getElementById("t-marie").value.trim(); if (!m) return;
-      f.querySelector("button").disabled = true;
-      envoyer({ action: "prive", prenom: moi, texte: m }).then(function (r) {
-        if (r.ok) { f.innerHTML = '<p>Message envoyé à Marie. Merci !</p><button type="button" class="btn sec" data-go="#marie">Écrire un autre message</button>'; }
-        else f.querySelector("button").disabled = false;
+      var btn = f.querySelector("button"), dest = f.dataset.dest || "";
+      btn.disabled = true;
+      var charge = estMarie() ? { action: "prive", code: codeMarie, a: dest, texte: m } : { action: "prive", prenom: moi, texte: m };
+      envoyer(charge).then(function (r) {
+        if (r.ok) {
+          if (r.messages) prives = r.messages;
+          toast(estMarie() ? "Réponse envoyée" : "Message envoyé à Marie");
+          rendre();
+        } else btn.disabled = false;
       });
+    }
+    if (f.id === "f-marie-nouveau") {
+      ev.preventDefault(); var destNom = joli(document.getElementById("marie-dest").value);
+      if (!destNom || norm(destNom) === "marie") return;
+      location.hash = "#marie/" + encodeURIComponent(destNom);
     }
   });
 
@@ -1141,7 +1250,7 @@
       actif = e.touches[0].clientY - y0 > 80; ind.classList.toggle("visible", actif);
     }, { passive: true });
     window.addEventListener("touchend", function () {
-      if (actif) { prives = null; ind.classList.add("tourne"); verifierVersion(); charger().then(function () { rendre(); setTimeout(function () { ind.classList.remove("visible", "tourne"); }, 300); }); }
+      if (actif) { prives = null; privesEnCours = false; ind.classList.add("tourne"); verifierVersion(); charger().then(function () { rendre(); setTimeout(function () { ind.classList.remove("visible", "tourne"); }, 300); }); }
       else ind.classList.remove("visible");
       y0 = null; actif = false;
     });
@@ -1156,7 +1265,7 @@
       if (enLigne && enLigne !== ici) location.reload();
     }).catch(function () {});
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { verifierVersion(); if (moi) charger().then(rendre); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { verifierVersion(); if (moi) charger().then(function () { if (!(document.activeElement && document.activeElement.matches("textarea,input,select"))) rendre(); }); } });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 
   construireQuiz();

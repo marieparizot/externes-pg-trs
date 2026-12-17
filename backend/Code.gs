@@ -96,7 +96,7 @@ function feuille_(nom, entetes) {
   if (!f) {
     f = ss.insertSheet(nom); f.appendRow(entetes); f.setFrozenRows(1);
     // colonnes de texte en format « texte brut » (évite les conversions en date / nombre)
-    var col = { 'Cases': [1, 2, 3], 'Mur': [1, 2, 3], 'Messages à Marie': [2, 3], 'Quiz': [1, 2], 'ECOS': [1, 2] }[nom] || [];
+    var col = { 'Cases': [1, 2, 3], 'Mur': [1, 2, 3], 'Messages à Marie': [2, 3, 4], 'Quiz': [1, 2], 'ECOS': [1, 2] }[nom] || [];
     col.forEach(function (c) { f.getRange(1, c, f.getMaxRows(), 1).setNumberFormat('@'); });
   }
   return f;
@@ -104,7 +104,7 @@ function feuille_(nom, entetes) {
 function preparerFeuilles_() {
   feuille_(FEUILLE_CASES, ['clé', 'valeur', 'par', 'horodatage']);
   feuille_(FEUILLE_MUR, ['id', 'prénom', 'message', 'horodatage']);
-  feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']);
+  feuillePrives_();
   feuille_(FEUILLE_QUIZ, ENTETES_QUIZ);
   feuille_(FEUILLE_ECOS, ENTETES_ECOS);
 }
@@ -252,28 +252,56 @@ function supprimerMur_(d) {
   return Object.assign({ ok: true }, etatPublic_());
 }
 
+function feuillePrives_() {
+  var f = feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message', 'de']);
+  if (f.getMaxColumns() < 4) f.insertColumnAfter(f.getMaxColumns());
+  if (!f.getRange(1, 4).getValue()) {
+    f.getRange(1, 4).setValue('de');
+    f.getRange(1, 4, f.getMaxRows(), 1).setNumberFormat('@');
+  }
+  return f;
+}
+
 function posterPrive_(d) {
-  var prenom = propre_(d.prenom, 40), texte = propre_(d.texte, 3000);
-  if (!prenom || !texte) return { ok: false, erreur: 'Message vide' };
-  feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']).appendRow([new Date(), prenom, texte]);
-  if (PropertiesService.getScriptProperties().getProperty('MAIL_OFF') !== '1') {
+  var admin = estMarie_(d.code), texte = propre_(d.texte, 3000);
+  if (!texte) return { ok: false, erreur: 'Message vide' };
+  var fil, de;
+  if (admin) {
+    fil = propre_(d.a || d.prenom, 40);
+    if (!fil || norm_(fil) === 'marie') return { ok: false, erreur: 'Destinataire manquant' };
+    de = 'Marie';
+  } else {
+    fil = propre_(d.prenom, 40);
+    if (!fil) return { ok: false, erreur: 'Prénom manquant' };
+    if (norm_(fil) === 'marie') return { ok: false, erreur: 'Code Marie requis' };
+    de = fil;
+  }
+  feuillePrives_().appendRow([new Date(), fil, texte, de]);
+  if (!admin && PropertiesService.getScriptProperties().getProperty('MAIL_OFF') !== '1') {
     try {
       MailApp.sendEmail({
         to: Session.getEffectiveUser().getEmail(),
-        subject: '[Site des externes] Message de ' + prenom,
+        subject: '[Site des externes] Message de ' + fil,
         body: texte + '\n\n— envoyé depuis le site des externes'
       });
     } catch (e) { /* quota ou autorisation : le message reste dans la feuille */ }
   }
-  return { ok: true };
+  return lirePrives_(d);
 }
 
 function lirePrives_(d) {
-  if (!estMarie_(d.code)) return { ok: false, erreur: 'Code incorrect' };
-  var v = feuille_(FEUILLE_PRIVES, ['horodatage', 'prénom', 'message']).getDataRange().getValues(), out = [];
+  var admin = estMarie_(d.code), moi = norm_(d.prenom);
+  if (!admin && (!moi || moi === 'marie')) return { ok: false, erreur: 'Code incorrect' };
+  var v = feuillePrives_().getDataRange().getValues(), out = [];
   for (var i = 1; i < v.length; i++) {
     if (!v[i][2]) continue;
-    out.push({ ts: new Date(v[i][0]).getTime(), prenom: String(v[i][1]), texte: String(v[i][2]) });
+    var fil = String(v[i][1] || '').trim();
+    if (!fil) continue;
+    if (!admin && norm_(fil) !== moi) continue;
+    var de = String(v[i][3] || '').trim() || fil;
+    var ts = v[i][0] ? new Date(v[i][0]).getTime() : 0;
+    if (isNaN(ts)) ts = 0;
+    out.push({ ts: ts, prenom: fil, de: de, texte: String(v[i][2]) });
   }
   out.sort(function (a, b) { return b.ts - a.ts; });
   return { ok: true, messages: out };
